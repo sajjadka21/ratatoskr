@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Add a lightweight Dockerfile and bot-only Compose deployment for the Telegram bot.
+
 ## 1.3.7
 
 - Desktop: finished rows offer Show in folder and open on double-click; failures caused by the link itself (expired, 401/403, 404) offer Refresh link instead of Retry, with the reason shown first; Quit moved from the top bar to the sidebar and the command palette.

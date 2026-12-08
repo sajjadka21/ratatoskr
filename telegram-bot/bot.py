@@ -1,8 +1,8 @@
 """Ratatosk Telegram bot: send a link, choose a quality, get the file.
 
 Settings come from environment variables (see .env.example). The bot token is
-never logged, and nothing about users is stored: pending choices live in
-memory for ten minutes.
+never logged; pending choices live in memory for ten minutes and user IDs live
+in the persistent SQLite database.
 """
 
 from __future__ import annotations
@@ -36,6 +36,8 @@ from core import (
     extract_url,
     human_size,
     is_public_http_url,
+    media_cache_key,
+    media_identity,
     offered_heights,
     parse_spotify_track,
     resolved_addresses_are_public,
@@ -45,6 +47,7 @@ from core import (
     video_format,
 )
 from messages import text
+from cache import MediaCache, UserStore, can_cache_media
 
 log = logging.getLogger("ratatosk-bot")
 
@@ -60,6 +63,12 @@ ALLOWED = {
 # file lets yt-dlp read sites that want a signed-in visitor.
 COOKIES_FILE = os.environ.get("COOKIES_FILE") or None
 
+# Optional private-group cache. The group must allow forwarding and contain the bot.
+CACHE_CHAT_ID = int(os.environ["CACHE_CHAT_ID"]) if os.environ.get("CACHE_CHAT_ID") else None
+CACHE_DB_PATH = os.environ.get("CACHE_DB_PATH", "cache.sqlite3")
+USER_STORE = UserStore(CACHE_DB_PATH)
+MEDIA_CACHE = MediaCache(CACHE_DB_PATH, CACHE_CHAT_ID) if can_cache_media(CACHE_CHAT_ID, COOKIES_FILE) else None
+
 busy_users: set[int] = set()
 last_request: dict[int, float] = {}
 
@@ -71,6 +80,8 @@ def language(update: Update) -> str | None:
 
 async def allowed(update: Update) -> bool:
     user = update.effective_user
+    if user:
+        USER_STORE.remember(user.id)
     if ALLOWED and (not user or user.id not in ALLOWED):
         if update.effective_message:
             await update.effective_message.reply_text(text(language(update), "not_allowed"))
@@ -183,7 +194,12 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     pending = context.user_data.setdefault("pending", {})
     for key in [k for k, v in pending.items() if time.monotonic() - v["at"] > PENDING_SECONDS]:
         del pending[key]
-    pending[token] = {"target": target, "at": time.monotonic(), "title": info.get("title") or ""}
+    pending[token] = {
+        "target": target,
+        "identity": media_identity(info, target),
+        "at": time.monotonic(),
+        "title": info.get("title") or "",
+    }
 
     if spotify_name:
         choices = [Choice("audio")]
@@ -239,27 +255,84 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.message.reply_text(text(lang, "busy"))
         return
     choice = decoded[0]
+    cache_key = media_cache_key(entry["identity"], choice, user_id)
     busy_users.add(user_id)
-    directory = tempfile.mkdtemp(prefix="ratatosk-")
     try:
-        await query.edit_message_text(text(lang, "downloading"))
+        if MEDIA_CACHE:
+            try:
+                message_id = MEDIA_CACHE.get(cache_key)
+            except Exception:  # noqa: BLE001 - cache must not block downloads
+                log.exception("cache lookup failed")
+                message_id = None
+            if message_id is not None:
+                try:
+                    await context.bot.forward_message(
+                        chat_id=user_id,
+                        from_chat_id=MEDIA_CACHE.chat_id,
+                        message_id=message_id,
+                    )
+                    await query.delete_message()
+                    return
+                except Exception:  # noqa: BLE001 - cache message may be deleted
+                    log.info("cache entry unavailable")
+                    try:
+                        MEDIA_CACHE.delete(cache_key)
+                    except Exception:  # noqa: BLE001
+                        log.exception("cache cleanup failed")
+
+        directory = tempfile.mkdtemp(prefix="ratatosk-")
         try:
-            path = await asyncio.to_thread(download, entry["target"], choice, directory)
-        except Exception:  # noqa: BLE001
-            log.info("download failed")
-            await query.edit_message_text(text(lang, "too_big", limit=human_size(UPLOAD_LIMIT)) if choice.kind == "video" else text(lang, "failed"))
-            return
-        if path.stat().st_size > UPLOAD_LIMIT:
-            await query.edit_message_text(text(lang, "too_big", limit=human_size(UPLOAD_LIMIT)))
-            return
-        await query.edit_message_text(text(lang, "uploading"))
-        name = safe_filename(path.name)
-        with path.open("rb") as handle:
-            if choice.kind == "audio":
-                await query.message.reply_audio(handle, filename=name, title=entry["title"][:60] or None)
+            await query.edit_message_text(text(lang, "downloading"))
+            try:
+                path = await asyncio.to_thread(download, entry["target"], choice, directory)
+            except Exception:  # noqa: BLE001
+                log.info("download failed")
+                await query.edit_message_text(text(lang, "too_big", limit=human_size(UPLOAD_LIMIT)) if choice.kind == "video" else text(lang, "failed"))
+                return
+            if path.stat().st_size > UPLOAD_LIMIT:
+                await query.edit_message_text(text(lang, "too_big", limit=human_size(UPLOAD_LIMIT)))
+                return
+            await query.edit_message_text(text(lang, "uploading"))
+            name = safe_filename(path.name)
+            if MEDIA_CACHE:
+                try:
+                    with path.open("rb") as handle:
+                        if choice.kind == "audio":
+                            cached = await context.bot.send_audio(
+                                chat_id=MEDIA_CACHE.chat_id,
+                                audio=handle,
+                                filename=name,
+                                title=entry["title"][:60] or None,
+                            )
+                        else:
+                            cached = await context.bot.send_video(
+                                chat_id=MEDIA_CACHE.chat_id,
+                                video=handle,
+                                filename=name,
+                                supports_streaming=True,
+                            )
+                    MEDIA_CACHE.put(cache_key, cached.message_id)
+                    await context.bot.forward_message(
+                        chat_id=user_id,
+                        from_chat_id=MEDIA_CACHE.chat_id,
+                        message_id=cached.message_id,
+                    )
+                except Exception:  # noqa: BLE001 - still deliver if cache fails
+                    log.exception("cache delivery failed")
+                    with path.open("rb") as handle:
+                        if choice.kind == "audio":
+                            await query.message.reply_audio(handle, filename=name, title=entry["title"][:60] or None)
+                        else:
+                            await query.message.reply_video(handle, filename=name, supports_streaming=True)
             else:
-                await query.message.reply_video(handle, filename=name, supports_streaming=True)
-        await query.delete_message()
+                with path.open("rb") as handle:
+                    if choice.kind == "audio":
+                        await query.message.reply_audio(handle, filename=name, title=entry["title"][:60] or None)
+                    else:
+                        await query.message.reply_video(handle, filename=name, supports_streaming=True)
+            await query.delete_message()
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
     except Exception:  # noqa: BLE001
         log.exception("sending failed")
         try:
@@ -268,7 +341,6 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             pass
     finally:
         busy_users.discard(user_id)
-        shutil.rmtree(directory, ignore_errors=True)
 
 
 def main() -> None:

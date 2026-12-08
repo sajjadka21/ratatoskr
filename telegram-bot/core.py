@@ -153,6 +153,20 @@ def human_size(size: int) -> str:
     return f"{size} B"
 
 
+def media_identity(info: dict, target: str) -> str:
+    """Stable yt-dlp identity, falling back to the requested target."""
+    extractor = info.get("extractor_key") or info.get("extractor")
+    media_id = info.get("id")
+    if extractor and media_id:
+        return f"{extractor}:{media_id}"
+    return info.get("webpage_url") or info.get("original_url") or target
+
+
+def media_cache_key(identity: str, choice: Choice, access_scope: int) -> str:
+    """Keep cached media scoped to the requester; credentials may be configured."""
+    return f"user:{access_scope}|{identity}|{choice.kind}:{choice.height or 0}"
+
+
 def safe_filename(name: str, fallback: str = "file") -> str:
     cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip(" .")
     return cleaned[:120] or fallback

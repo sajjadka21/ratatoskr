@@ -10,8 +10,10 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
-COPY core.py messages.py bot.py ./
+COPY core.py cache.py messages.py bot.py ./
 
-RUN useradd --create-home --system bot
+RUN useradd --create-home --system bot \
+    && mkdir /data \
+    && chown bot:bot /data
 USER bot
 CMD ["python", "bot.py"]

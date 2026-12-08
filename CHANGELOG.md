@@ -4,6 +4,15 @@
 
 ### Added
 - Add a lightweight Dockerfile and bot-only Compose deployment for the Telegram bot.
+- Cache Telegram bot media in a private group and forward cached messages for duplicate requests.
+- Persist Telegram user IDs in the bot's SQLite database for future notifications.
+
+### Fixed
+- Make the Telegram bot's persistent `/data` volume writable by its non-root container user.
+- Disable shared media caching when credential-backed downloads use `COOKIES_FILE`.
+
+### Security
+- Scope Telegram media-cache keys to requesting user, preventing credential-backed media from crossing users.
 
 ## 1.3.7
 

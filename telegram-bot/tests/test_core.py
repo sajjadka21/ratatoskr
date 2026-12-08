@@ -9,6 +9,8 @@ from core import (  # noqa: E402
     extract_url,
     human_size,
     is_public_http_url,
+    media_cache_key,
+    media_identity,
     offered_heights,
     parse_spotify_track,
     resolved_addresses_are_public,
@@ -86,6 +88,19 @@ def test_only_heights_the_video_has_are_offered():
 def test_format_selector_caps_height():
     assert "height<=720" in video_format(720)
     assert video_format(None) == "bv*+ba/b"
+
+
+def test_media_cache_key_uses_canonical_media_and_choice():
+    info = {
+        "extractor_key": "Youtube",
+        "id": "abc123",
+        "webpage_url": "https://youtube.com/watch?v=abc123",
+    }
+    identity = media_identity(info, "https://youtu.be/other")
+    assert identity == "Youtube:abc123"
+    assert media_cache_key(identity, Choice("video", 720), 42) == "user:42|Youtube:abc123|video:720"
+    assert media_cache_key(identity, Choice("audio"), 42) == "user:42|Youtube:abc123|audio:0"
+    assert media_cache_key(identity, Choice("video", 720), 43) != media_cache_key(identity, Choice("video", 720), 42)
 
 
 def test_helpers():

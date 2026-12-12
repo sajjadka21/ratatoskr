@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import html as html_lib
 import ipaddress
+import json
+import os
 import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -170,3 +172,56 @@ def media_cache_key(identity: str, choice: Choice, access_scope: int) -> str:
 def safe_filename(name: str, fallback: str = "file") -> str:
     cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip(" .")
     return cleaned[:120] or fallback
+
+
+# --- admin settings ------------------------------------------------------
+
+# Sources the admin can switch off, by the sites' domains. Anything else is "other".
+SOURCES = {
+    "youtube": ("youtube.com", "youtu.be"),
+    "instagram": ("instagram.com",),
+    "twitter": ("twitter.com", "x.com"),
+    "tiktok": ("tiktok.com",),
+    "facebook": ("facebook.com", "fb.watch"),
+    "soundcloud": ("soundcloud.com",),
+    "spotify": ("spotify.com",),
+    "other": (),
+}
+
+CHANNEL_RE = re.compile(r"^@?([A-Za-z][A-Za-z0-9_]{3,31})$")
+
+
+def source_of(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
+    for name, domains in SOURCES.items():
+        if any(host == d or host.endswith("." + d) for d in domains):
+            return name
+    return "other"
+
+
+def normalize_channel(value: str) -> str | None:
+    """'@name', 'name' or 't.me/name' as '@name'; None when it is not a public channel name."""
+    value = re.sub(r"^(https?://)?t\.me/", "", (value or "").strip())
+    match = CHANNEL_RE.match(value)
+    return f"@{match.group(1)}" if match else None
+
+
+def load_settings(path: str) -> dict:
+    """Saved admin settings; defaults when the file is missing or unreadable."""
+    settings = {"disabled_sources": [], "sponsors": []}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            saved = json.load(handle)
+    except (OSError, ValueError):
+        return settings
+    if isinstance(saved, dict):
+        settings["disabled_sources"] = [s for s in saved.get("disabled_sources", []) if s in SOURCES]
+        settings["sponsors"] = [c for c in map(normalize_channel, saved.get("sponsors", [])) if c]
+    return settings
+
+
+def save_settings(path: str, settings: dict) -> None:
+    temporary = f"{path}.tmp"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(settings, handle, indent=2)
+    os.replace(temporary, path)  # atomic: a crash never leaves half a file

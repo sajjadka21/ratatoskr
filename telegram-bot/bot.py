@@ -17,8 +17,8 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
 
+import httpx
 import yt_dlp
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (
@@ -31,6 +31,7 @@ from telegram.ext import (
 )
 
 from core import (
+    SOURCES,
     Choice,
     decode_choice,
     extract_url,
@@ -38,10 +39,14 @@ from core import (
     is_public_http_url,
     media_cache_key,
     media_identity,
+    load_settings,
+    normalize_channel,
     offered_heights,
     parse_spotify_track,
     resolved_addresses_are_public,
     safe_filename,
+    save_settings,
+    source_of,
     spotify_kind,
     spotify_search_query,
     video_format,
@@ -62,6 +67,15 @@ ALLOWED = {
 # Optional, set by the person running the bot (never by users): a cookies
 # file lets yt-dlp read sites that want a signed-in visitor.
 COOKIES_FILE = os.environ.get("COOKIES_FILE") or None
+# Optional: send all traffic (Telegram, sites, Spotify) through this proxy,
+# e.g. http://host:3128 or socks5://host:1080.
+PROXY_URL = os.environ.get("PROXY_URL") or None
+ADMINS = {
+    int(value) for value in os.environ.get("ADMIN_USER_IDS", "").replace(" ", "").split(",") if value
+}
+# Admin settings (disabled sources, sponsor channels) survive restarts here.
+STATE_FILE = os.environ.get("STATE_FILE", "state.json")
+settings = load_settings(STATE_FILE)
 
 # Optional private-group cache. The group must allow forwarding and contain the bot.
 CACHE_CHAT_ID = int(os.environ["CACHE_CHAT_ID"]) if os.environ.get("CACHE_CHAT_ID") else None
@@ -71,6 +85,8 @@ MEDIA_CACHE = MediaCache(CACHE_DB_PATH, CACHE_CHAT_ID) if can_cache_media(CACHE_
 
 busy_users: set[int] = set()
 last_request: dict[int, float] = {}
+started_at = time.time()
+stats = {"links": 0, "sent": 0, "failed": 0}
 
 
 def language(update: Update) -> str | None:
@@ -82,7 +98,7 @@ async def allowed(update: Update) -> bool:
     user = update.effective_user
     if user:
         USER_STORE.remember(user.id)
-    if ALLOWED and (not user or user.id not in ALLOWED):
+    if ALLOWED and (not user or (user.id not in ALLOWED and user.id not in ADMINS)):
         if update.effective_message:
             await update.effective_message.reply_text(text(language(update), "not_allowed"))
         return False
@@ -106,8 +122,25 @@ async def resolves_publicly(url: str) -> bool:
     try:
         infos = await asyncio.to_thread(socket.getaddrinfo, host, None)
     except OSError:
-        return False
+        # Behind a proxy the machine may have no DNS; the proxy resolves names
+        # and the name itself was already checked by is_public_http_url.
+        return PROXY_URL is not None
     return resolved_addresses_are_public(sorted({info[4][0] for info in infos}))
+
+
+async def missing_sponsors(context: ContextTypes.DEFAULT_TYPE, user_id: int) -> list[str]:
+    """Sponsor channels the user has not joined. A channel the bot cannot
+    check (bot not an admin there, channel gone) is skipped, not enforced."""
+    missing = []
+    for channel in settings["sponsors"]:
+        try:
+            member = await context.bot.get_chat_member(channel, user_id)
+        except Exception:  # noqa: BLE001
+            log.warning("cannot check membership of %s; is the bot an admin there?", channel)
+            continue
+        if member.status in ("left", "kicked"):
+            missing.append(channel)
+    return missing
 
 
 def base_options(directory: str | None = None) -> dict:
@@ -124,6 +157,8 @@ def base_options(directory: str | None = None) -> dict:
         options["outtmpl"] = os.path.join(directory, "%(title).80s [%(id)s].%(ext)s")
     if COOKIES_FILE and os.path.exists(COOKIES_FILE):
         options["cookiefile"] = COOKIES_FILE
+    if PROXY_URL:
+        options["proxy"] = PROXY_URL
     return options
 
 
@@ -136,9 +171,15 @@ def probe(target: str) -> dict:
 
 
 def fetch_spotify(url: str) -> tuple[str, str] | None:
-    request = Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; RatatoskBot)"})
-    with urlopen(request, timeout=15) as response:  # noqa: S310 (public spotify host, checked)
-        page = response.read(400_000).decode("utf-8", "replace")
+    response = httpx.get(
+        url,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; RatatoskBot)"},
+        proxy=PROXY_URL,
+        timeout=15,
+        follow_redirects=True,
+    )
+    response.raise_for_status()
+    page = response.content[:400_000].decode("utf-8", "replace")
     return parse_spotify_track(page)
 
 
@@ -154,6 +195,15 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if not is_public_http_url(url) or not await resolves_publicly(url):
         await update.message.reply_text(text(lang, "bad_link"))
         return
+    if source_of(url) in settings["disabled_sources"]:
+        await update.message.reply_text(text(lang, "source_off"))
+        return
+    if user_id not in ADMINS:
+        missing = await missing_sponsors(context, user_id)
+        if missing:
+            rows = [[InlineKeyboardButton(c, url=f"https://t.me/{c[1:]}")] for c in missing]
+            await update.message.reply_text(text(lang, "join_first"), reply_markup=InlineKeyboardMarkup(rows))
+            return
     if time.monotonic() - last_request.get(user_id, 0) < COOLDOWN_SECONDS:
         await update.message.reply_text(text(lang, "cooldown"))
         return
@@ -161,6 +211,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(text(lang, "busy"))
         return
     last_request[user_id] = time.monotonic()
+    stats["links"] += 1
 
     note = await update.message.reply_text(text(lang, "checking"))
     target = url
@@ -271,6 +322,7 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         from_chat_id=MEDIA_CACHE.chat_id,
                         message_id=message_id,
                     )
+                    stats["sent"] += 1
                     await query.delete_message()
                     return
                 except Exception:  # noqa: BLE001 - cache message may be deleted
@@ -287,6 +339,7 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 path = await asyncio.to_thread(download, entry["target"], choice, directory)
             except Exception:  # noqa: BLE001
                 log.info("download failed")
+                stats["failed"] += 1
                 await query.edit_message_text(text(lang, "too_big", limit=human_size(UPLOAD_LIMIT)) if choice.kind == "video" else text(lang, "failed"))
                 return
             if path.stat().st_size > UPLOAD_LIMIT:
@@ -330,17 +383,97 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         await query.message.reply_audio(handle, filename=name, title=entry["title"][:60] or None)
                     else:
                         await query.message.reply_video(handle, filename=name, supports_streaming=True)
+            stats["sent"] += 1
             await query.delete_message()
         finally:
             shutil.rmtree(directory, ignore_errors=True)
     except Exception:  # noqa: BLE001
         log.exception("sending failed")
+        stats["failed"] += 1
         try:
             await query.edit_message_text(text(lang, "failed"))
         except Exception:  # noqa: BLE001
             pass
     finally:
         busy_users.discard(user_id)
+
+
+ADMIN_HELP = (
+    "Commands:\n"
+    "/admin — this panel\n"
+    "/source <name> on|off\n"
+    "/sponsor add|remove @channel  (the bot must be an admin of the channel)"
+)
+
+
+def save() -> str:
+    try:
+        save_settings(STATE_FILE, settings)
+    except OSError:
+        log.exception("saving settings failed")
+        return "\n⚠️ Could not save; this change is lost on restart."
+    return ""
+
+
+async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    uptime = int(time.time() - started_at)
+    sources = "  ".join(
+        f"{'🔴' if name in settings['disabled_sources'] else '🟢'} {name}" for name in SOURCES
+    )
+    lines = [
+        "🐿 Ratatosk admin",
+        f"Up {uptime // 86400}d {uptime % 86400 // 3600}h {uptime % 3600 // 60}m · yt-dlp {yt_dlp.version.__version__}",
+        f"Downloads running: {len(busy_users)}",
+        f"Since start: {stats['links']} links, {stats['sent']} sent, {stats['failed']} failed",
+        f"Proxy: {'on' if PROXY_URL else 'off'} · Upload limit: {human_size(UPLOAD_LIMIT)}",
+        f"Access: {'only ' + str(len(ALLOWED)) + ' allowed users' if ALLOWED else 'everyone'}",
+        "",
+        f"Sources: {sources}",
+        f"Sponsors: {' '.join(settings['sponsors']) or 'none'}",
+        "",
+        ADMIN_HELP,
+    ]
+    await update.message.reply_text("\n".join(lines))
+
+
+async def admin_source(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    args = [a.lower() for a in context.args]
+    if len(args) != 2 or args[0] not in SOURCES or args[1] not in ("on", "off"):
+        await update.message.reply_text(f"Usage: /source <name> on|off\nNames: {', '.join(SOURCES)}")
+        return
+    name, state = args
+    disabled = [s for s in settings["disabled_sources"] if s != name]
+    if state == "off":
+        disabled.append(name)
+    settings["disabled_sources"] = disabled
+    await update.message.reply_text(f"{name} is now {state}." + save())
+
+
+async def admin_sponsor(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    action = context.args[0].lower() if context.args else ""
+    channel = normalize_channel(context.args[1]) if len(context.args) == 2 else None
+    if action not in ("add", "remove") or not channel:
+        await update.message.reply_text("Usage: /sponsor add|remove @channel")
+        return
+    if action == "remove":
+        if channel not in settings["sponsors"]:
+            await update.message.reply_text(f"{channel} is not a sponsor.")
+            return
+        settings["sponsors"].remove(channel)
+        await update.message.reply_text(f"Removed {channel}." + save())
+        return
+    if channel in settings["sponsors"]:
+        await update.message.reply_text(f"{channel} is already a sponsor.")
+        return
+    try:  # membership can only be checked where the bot is an admin
+        await context.bot.get_chat_member(channel, update.effective_user.id)
+    except Exception:  # noqa: BLE001
+        await update.message.reply_text(
+            f"Cannot check members of {channel}. Make the bot an admin of the channel first."
+        )
+        return
+    settings["sponsors"].append(channel)
+    await update.message.reply_text(f"Added {channel}." + save())
 
 
 def main() -> None:
@@ -354,9 +487,16 @@ def main() -> None:
     base_url = os.environ.get("BOT_API_URL")  # a local Bot API server, for 2 GB files
     if base_url:
         builder = builder.base_url(f"{base_url}/bot").base_file_url(f"{base_url}/file/bot").local_mode(True)
+    if PROXY_URL:
+        builder = builder.proxy(PROXY_URL).get_updates_proxy(PROXY_URL)
     app = builder.build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
+    # Not admins: the commands do nothing, as if they did not exist.
+    admin_only = filters.User(user_id=ADMINS)
+    app.add_handler(CommandHandler("admin", admin_panel, filters=admin_only))
+    app.add_handler(CommandHandler("source", admin_source, filters=admin_only))
+    app.add_handler(CommandHandler("sponsor", admin_sponsor, filters=admin_only))
     app.add_handler(CallbackQueryHandler(on_choice))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
     app.run_polling(drop_pending_updates=True)

@@ -11,10 +11,14 @@ from core import (  # noqa: E402
     is_public_http_url,
     media_cache_key,
     media_identity,
+    load_settings,
+    normalize_channel,
     offered_heights,
     parse_spotify_track,
     resolved_addresses_are_public,
     safe_filename,
+    save_settings,
+    source_of,
     spotify_kind,
     spotify_search_query,
     video_format,
@@ -108,3 +112,30 @@ def test_helpers():
     assert human_size(5 * 1024 * 1024) == "5.0 MB"
     assert safe_filename('a/b:c*?.mp4') == "a_b_c__.mp4"
     assert safe_filename("...") == "file"
+
+
+def test_links_are_sorted_into_sources():
+    assert source_of("https://www.youtube.com/watch?v=1") == "youtube"
+    assert source_of("https://youtu.be/abc") == "youtube"
+    assert source_of("https://x.com/a/status/1") == "twitter"
+    assert source_of("https://open.spotify.com/track/1") == "spotify"
+    assert source_of("https://notyoutube.com/v") == "other"
+
+
+def test_channel_names_are_normalized():
+    assert normalize_channel("@my_channel") == "@my_channel"
+    assert normalize_channel("my_channel") == "@my_channel"
+    assert normalize_channel("https://t.me/my_channel") == "@my_channel"
+    for bad in ("", "@ab", "@1abc", "https://example.com/x", "@a b c"):
+        assert normalize_channel(bad) is None, bad
+
+
+def test_settings_survive_a_restart_and_bad_files_fall_back(tmp_path):
+    path = str(tmp_path / "state.json")
+    assert load_settings(path) == {"disabled_sources": [], "sponsors": []}
+    save_settings(path, {"disabled_sources": ["tiktok"], "sponsors": ["@chan_one"]})
+    assert load_settings(path) == {"disabled_sources": ["tiktok"], "sponsors": ["@chan_one"]}
+    (tmp_path / "state.json").write_text('{"disabled_sources": ["nope"], "sponsors": ["bad name"]}')
+    assert load_settings(path) == {"disabled_sources": [], "sponsors": []}
+    (tmp_path / "state.json").write_text("not json")
+    assert load_settings(path) == {"disabled_sources": [], "sponsors": []}

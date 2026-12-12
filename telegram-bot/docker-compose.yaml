@@ -5,6 +5,7 @@ services:
     env_file: .env
     environment:
       CACHE_DB_PATH: /data/media-cache.sqlite3
+      STATE_FILE: /data/state.json
     volumes:
       - bot-data:/data
     # yt-dlp is updated often because sites change; rebuild now and then:

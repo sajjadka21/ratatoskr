@@ -35,6 +35,8 @@ FA = {
     "spotify_only_tracks": "فقط لینک آهنگ اسپاتیفای پشتیبانی می‌شود.",
     "spotify_found": "🎵 {name}\n(از روی نام، صدا از یوتیوب پیدا شد؛ فایل خود اسپاتیفای نیست.)",
     "spotify_none": "اطلاعات این آهنگ خوانده نشد.",
+    "source_off": "دانلود از این سایت فعلاً غیرفعال است.",
+    "join_first": "برای استفاده از ربات، اول در این کانال‌ها عضو شوید و بعد لینک را دوباره بفرستید:",
 }
 
 EN = {
@@ -71,6 +73,8 @@ EN = {
     "spotify_only_tracks": "Only Spotify track links are supported.",
     "spotify_found": "🎵 {name}\n(Audio found on YouTube by name; it is not Spotify's own file.)",
     "spotify_none": "I could not read this track.",
+    "source_off": "Downloads from this site are turned off for now.",
+    "join_first": "To use the bot, first join these channels, then send the link again:",
 }
 
 

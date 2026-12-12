@@ -1,2 +1,2 @@
-python-telegram-bot==22.*
+python-telegram-bot[socks]==22.*
 yt-dlp

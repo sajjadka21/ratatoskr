@@ -36,6 +36,15 @@ class UserStore:
                 )
                 """
             )
+            database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS download_stats (
+                    source TEXT PRIMARY KEY,
+                    ok INTEGER NOT NULL DEFAULT 0,
+                    failed INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
 
     def remember(self, user_id: int, seen_at: int | None = None) -> None:
         seen_at = int(time.time()) if seen_at is None else seen_at
@@ -53,6 +62,32 @@ class UserStore:
         with connection(self.path) as database:
             rows = database.execute("SELECT user_id FROM users ORDER BY user_id").fetchall()
         return [row[0] for row in rows]
+
+    def user_counts(self, active_since: int) -> tuple[int, int]:
+        """(all users, users seen at or after active_since)."""
+        with connection(self.path) as database:
+            row = database.execute(
+                "SELECT COUNT(*), COUNT(CASE WHEN last_seen >= ? THEN 1 END) FROM users",
+                (active_since,),
+            ).fetchone()
+        return row[0], row[1]
+
+    def record_download(self, source: str, ok: bool) -> None:
+        column = "ok" if ok else "failed"
+        with connection(self.path) as database:
+            database.execute(
+                f"""
+                INSERT INTO download_stats(source, {column}) VALUES (?, 1)
+                ON CONFLICT(source) DO UPDATE SET {column} = {column} + 1
+                """,
+                (source,),
+            )
+
+    def download_stats(self) -> dict[str, tuple[int, int]]:
+        """source -> (successful, failed)."""
+        with connection(self.path) as database:
+            rows = database.execute("SELECT source, ok, failed FROM download_stats ORDER BY source").fetchall()
+        return {source: (ok, failed) for source, ok, failed in rows}
 
 
 class MediaCache:

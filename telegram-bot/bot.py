@@ -86,7 +86,6 @@ MEDIA_CACHE = MediaCache(CACHE_DB_PATH, CACHE_CHAT_ID) if can_cache_media(CACHE_
 busy_users: set[int] = set()
 last_request: dict[int, float] = {}
 started_at = time.time()
-stats = {"links": 0, "sent": 0, "failed": 0}
 
 
 def language(update: Update) -> str | None:
@@ -211,7 +210,6 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(text(lang, "busy"))
         return
     last_request[user_id] = time.monotonic()
-    stats["links"] += 1
 
     note = await update.message.reply_text(text(lang, "checking"))
     target = url
@@ -250,6 +248,7 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         "identity": media_identity(info, target),
         "at": time.monotonic(),
         "title": info.get("title") or "",
+        "source": source_of(url),
     }
 
     if spotify_name:
@@ -308,6 +307,7 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     choice = decoded[0]
     cache_key = media_cache_key(entry["identity"], choice, user_id)
     busy_users.add(user_id)
+    delivered = False
     try:
         if MEDIA_CACHE:
             try:
@@ -322,7 +322,8 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         from_chat_id=MEDIA_CACHE.chat_id,
                         message_id=message_id,
                     )
-                    stats["sent"] += 1
+                    delivered = True
+                    record_download(entry["source"], True)
                     await query.delete_message()
                     return
                 except Exception:  # noqa: BLE001 - cache message may be deleted
@@ -339,10 +340,11 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 path = await asyncio.to_thread(download, entry["target"], choice, directory)
             except Exception:  # noqa: BLE001
                 log.info("download failed")
-                stats["failed"] += 1
+                record_download(entry["source"], False)
                 await query.edit_message_text(text(lang, "too_big", limit=human_size(UPLOAD_LIMIT)) if choice.kind == "video" else text(lang, "failed"))
                 return
             if path.stat().st_size > UPLOAD_LIMIT:
+                record_download(entry["source"], False)
                 await query.edit_message_text(text(lang, "too_big", limit=human_size(UPLOAD_LIMIT)))
                 return
             await query.edit_message_text(text(lang, "uploading"))
@@ -383,19 +385,29 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                         await query.message.reply_audio(handle, filename=name, title=entry["title"][:60] or None)
                     else:
                         await query.message.reply_video(handle, filename=name, supports_streaming=True)
-            stats["sent"] += 1
+            delivered = True
+            record_download(entry["source"], True)
             await query.delete_message()
         finally:
             shutil.rmtree(directory, ignore_errors=True)
     except Exception:  # noqa: BLE001
         log.exception("sending failed")
-        stats["failed"] += 1
+        if delivered:  # only the cleanup after delivery failed
+            return
+        record_download(entry["source"], False)
         try:
             await query.edit_message_text(text(lang, "failed"))
         except Exception:  # noqa: BLE001
             pass
     finally:
         busy_users.discard(user_id)
+
+
+def record_download(source: str, ok: bool) -> None:
+    try:
+        USER_STORE.record_download(source, ok)
+    except Exception:  # noqa: BLE001 - stats must not block delivery
+        log.exception("recording download stats failed")
 
 
 ADMIN_HELP = (
@@ -416,20 +428,33 @@ def save() -> str:
 
 
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    uptime = int(time.time() - started_at)
-    sources = "  ".join(
-        f"{'🔴' if name in settings['disabled_sources'] else '🟢'} {name}" for name in SOURCES
-    )
+    now = int(time.time())
+    uptime = int(now - started_at)
+    total_users, active_day = USER_STORE.user_counts(now - 86400)
+    _, active_week = USER_STORE.user_counts(now - 7 * 86400)
+    downloads = USER_STORE.download_stats()
+    ok_total = sum(ok for ok, _ in downloads.values())
+    failed_total = sum(failed for _, failed in downloads.values())
     lines = [
         "🐿 Ratatosk admin",
-        f"Up {uptime // 86400}d {uptime % 86400 // 3600}h {uptime % 3600 // 60}m · yt-dlp {yt_dlp.version.__version__}",
-        f"Downloads running: {len(busy_users)}",
-        f"Since start: {stats['links']} links, {stats['sent']} sent, {stats['failed']} failed",
+        "",
+        "⚙️ Status",
+        f"Uptime: {uptime // 86400}d {uptime % 86400 // 3600}h {uptime % 3600 // 60}m",
+        f"yt-dlp: {yt_dlp.version.__version__}",
+        f"Running now: {len(busy_users)}",
         f"Proxy: {'on' if PROXY_URL else 'off'} · Upload limit: {human_size(UPLOAD_LIMIT)}",
         f"Access: {'only ' + str(len(ALLOWED)) + ' allowed users' if ALLOWED else 'everyone'}",
         "",
-        f"Sources: {sources}",
-        f"Sponsors: {' '.join(settings['sponsors']) or 'none'}",
+        "👥 Users",
+        f"Total: {total_users}",
+        f"Active: {active_day} today · {active_week} this week",
+        "",
+        f"📥 Downloads: ✅ {ok_total} · ❌ {failed_total}",
+        *(f"{'🔴' if name in settings['disabled_sources'] else '🟢'} {name}: "
+          f"✅ {downloads.get(name, (0, 0))[0]} · ❌ {downloads.get(name, (0, 0))[1]}"
+          for name in SOURCES),
+        "",
+        f"📣 Sponsors: {' '.join(settings['sponsors']) or 'none'}",
         "",
         ADMIN_HELP,
     ]

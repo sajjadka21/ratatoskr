@@ -8,6 +8,9 @@ services:
       STATE_FILE: /data/state.json
     volumes:
       - bot-data:/data
+    # Lets PROXY_URL point at a proxy on the Docker host (host.docker.internal).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # yt-dlp is updated often because sites change; rebuild now and then:
     #   docker compose build --pull --no-cache && docker compose up -d
     read_only: true

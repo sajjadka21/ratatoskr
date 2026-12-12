@@ -42,3 +42,17 @@ def test_cookie_backed_downloads_bypass_shared_media_cache():
     assert can_cache_media(-1001, None)
     assert not can_cache_media(-1001, "/data/cookies.txt")
     assert not can_cache_media(None, None)
+
+
+def test_user_counts_and_download_stats(tmp_path):
+    store = UserStore(str(tmp_path / "cache.sqlite3"))
+    store.remember(1, seen_at=100)
+    store.remember(2, seen_at=500)
+    assert store.user_counts(active_since=400) == (2, 1)
+
+    store.record_download("youtube", True)
+    store.record_download("youtube", True)
+    store.record_download("youtube", False)
+    store.record_download("tiktok", False)
+    reopened = UserStore(str(tmp_path / "cache.sqlite3"))
+    assert reopened.download_stats() == {"tiktok": (0, 1), "youtube": (2, 1)}

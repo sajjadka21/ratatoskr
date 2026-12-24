@@ -5,13 +5,18 @@ FA = {
         "سلام! من ربات راتاتوسک هستم 🐿\n\n"
         "لینک یک ویدیو یا آهنگ را بفرستید (یوتیوب، اینستاگرام، اسپاتیفای، توییتر و بسیاری سایت‌های دیگر) "
         "تا کیفیتش را انتخاب کنید و فایل را برایتان بفرستم.\n\n"
-        "راهنما: /help"
+        "راهنما: /help · فرمت پیش‌فرض: /settings"
     ),
     "help": (
         "• لینک را بفرستید؛ کیفیت ویدیو یا «فقط صدا» را انتخاب کنید.\n"
+        "• با /settings یک فرمت پیش‌فرض بگذارید تا هر بار پرسیده نشود.\n"
+        "• ویدیوهای کوتاه‌تر از ۱۵ ثانیه را می‌توانید به صورت GIF هم بگیرید.\n"
         "• اسپاتیفای: آهنگ از روی نام و خواننده در یوتیوب پیدا و به صورت صدا فرستاده می‌شود "
         "(فایل خود اسپاتیفای نیست).\n"
+        "• یوتیوب: اگر ویدیو زیرنویس داشته باشد، می‌توانید فایل زیرنویس (SRT) را هم بگیرید.\n"
         "• اینستاگرام: فقط پست‌ها و ریل‌های عمومی.\n"
+        "• لینک مستقیم یک فایل را بفرستید تا خود فایل را بفرستم.\n"
+        "• یک فایل بفرستید تا لینک دانلودش را بگیرید (temp.sh، سه روز معتبر؛ بعد از آن با دکمه‌ی زیر لینک، لینک تازه بگیرید).\n"
         "• فایل‌های بزرگ‌تر از {limit} به‌خاطر محدودیت تلگرام فرستاده نمی‌شوند؛ کیفیت پایین‌تر بخواهید.\n"
         "• فقط محتوایی را دانلود کنید که حق دانلودش را دارید."
     ),
@@ -20,36 +25,59 @@ FA = {
     "busy": "یک دانلود از شما در حال انجام است. کمی صبر کنید.",
     "cooldown": "لطفاً چند ثانیه بعد دوباره امتحان کنید.",
     "not_allowed": "این ربات خصوصی است.",
-    "checking": "در حال بررسی لینک…",
+    "checking": "⏳ در حال بررسی لینک…",
     "cannot_read": "نتوانستم این لینک را بخوانم. ممکن است خصوصی، حذف‌شده یا محدود به برخی کشورها باشد.",
     "choose": "کیفیت را انتخاب کنید:",
     "video_btn": "🎬 {height}p",
     "best_btn": "🎬 بهترین کیفیت",
     "audio_btn": "🎵 فقط صدا",
+    "gif_btn": "🎞 GIF",
+    "subs_btn": "📝 زیرنویس",
+    "ask_btn": "❓ هر بار بپرس",
+    "settings": "فرمت پیش‌فرض دانلود را انتخاب کنید. اگر لینکی این فرمت را نداشته باشد، باز هم پرسیده می‌شود.",
+    "settings_saved": "ذخیره شد: {choice}\nتغییر با /settings",
     "too_long": "این ویدیو از {minutes} دقیقه بلندتر است و دانلود نمی‌شود.",
-    "downloading": "در حال دانلود…",
-    "uploading": "در حال ارسال…",
+    "downloading": "⏳ در حال دانلود…",
+    "uploading": "⏳ در حال ارسال {size}… ({elapsed})",
+    "queued": "⏳ در صف دانلود هستید؛ نفر {position}.",
     "too_big": "فایل بزرگ‌تر از {limit} است و تلگرام اجازه‌ی ارسالش را نمی‌دهد. کیفیت پایین‌تر را امتحان کنید.",
+    "file_too_big": "فایل بزرگ‌تر از {limit} است و تلگرام اجازه‌ی ارسالش را نمی‌دهد.",
     "failed": "دانلود انجام نشد.",
     "expired": "این انتخاب منقضی شده؛ لینک را دوباره بفرستید.",
     "spotify_only_tracks": "فقط لینک آهنگ اسپاتیفای پشتیبانی می‌شود.",
     "spotify_found": "🎵 {name}\n(از روی نام، صدا از یوتیوب پیدا شد؛ فایل خود اسپاتیفای نیست.)",
     "spotify_none": "اطلاعات این آهنگ خوانده نشد.",
     "source_off": "دانلود از این سایت فعلاً غیرفعال است.",
-    "join_first": "برای استفاده از ربات، اول در این کانال‌ها عضو شوید و بعد لینک را دوباره بفرستید:",
+    "join_first": "برای استفاده از ربات، اول در این کانال‌ها عضو شوید و بعد دکمه‌ی «عضو شدم» را بزنید:",
+    "joined_btn": "✅ عضو شدم",
+    "error": "مشکلی پیش آمد. لطفاً دوباره امتحان کنید.",
+    "link_making": "⏳ در حال ساخت لینک دانلود…",
+    "file_link": "🔗 {url}\n\nاین لینک تا {expires} کار می‌کند؛ بعد از آن با دکمه‌ی زیر لینک تازه بگیرید.",
+    "link_again_btn": "🔄 دریافت لینک",
+    "link_too_big": "فایل‌های بزرگ‌تر از {limit} را نمی‌توانم به لینک تبدیل کنم.",
+    "link_unknown": "این فایل دیگر در دسترس نیست؛ دوباره بفرستیدش.",
+    "cmd_start": "شروع",
+    "cmd_help": "راهنما",
+    "cmd_settings": "فرمت پیش‌فرض دانلود",
 }
 
 EN = {
     "start": (
         "Hi! I'm the Ratatosk bot 🐿\n\n"
         "Send me a link to a video or song (YouTube, Instagram, Spotify, Twitter and many more) "
-        "and choose the quality.\n\nHelp: /help"
+        "and choose the quality.\n\nHelp: /help · Default format: /settings"
     ),
     "help": (
         "• Send a link, then pick a video quality or audio only.\n"
+        "• Set a default format with /settings so you are not asked each time.\n"
+        "• Videos shorter than 15 seconds can also be sent as a GIF.\n"
         "• Spotify: the song is found on YouTube by title and artist and sent as audio "
         "(it is not Spotify's own file).\n"
+        "• YouTube: when a video has subtitles, you can also get the subtitle file (SRT).\n"
         "• Instagram: public posts and reels only.\n"
+        "• Send a direct link to a file and I will send you the file itself.\n"
+        "• Send a file and I will give you a download link to it (temp.sh, valid for 3 days; "
+        "after that, the button under the link gets a new one).\n"
         "• Files over {limit} cannot be sent because of Telegram's limit; choose a lower quality.\n"
         "• Only download what you have the right to download."
     ),
@@ -58,23 +86,40 @@ EN = {
     "busy": "You already have a download running. Please wait.",
     "cooldown": "Please try again in a few seconds.",
     "not_allowed": "This bot is private.",
-    "checking": "Checking the link…",
+    "checking": "⏳ Checking the link…",
     "cannot_read": "I could not read this link. It may be private, removed or limited to some countries.",
     "choose": "Choose the quality:",
     "video_btn": "🎬 {height}p",
     "best_btn": "🎬 Best quality",
     "audio_btn": "🎵 Audio only",
+    "gif_btn": "🎞 GIF",
+    "subs_btn": "📝 Subtitles",
+    "ask_btn": "❓ Ask every time",
+    "settings": "Choose your default download format. When a link does not have it, I will ask.",
+    "settings_saved": "Saved: {choice}\nChange it with /settings",
     "too_long": "This video is longer than {minutes} minutes and will not be downloaded.",
-    "downloading": "Downloading…",
-    "uploading": "Sending…",
+    "downloading": "⏳ Downloading…",
+    "uploading": "⏳ Sending {size}… ({elapsed})",
+    "queued": "⏳ You are number {position} in the download queue.",
     "too_big": "The file is larger than {limit}, which Telegram does not allow. Try a lower quality.",
+    "file_too_big": "The file is larger than {limit}, which Telegram does not allow.",
     "failed": "The download failed.",
     "expired": "That choice expired; send the link again.",
     "spotify_only_tracks": "Only Spotify track links are supported.",
     "spotify_found": "🎵 {name}\n(Audio found on YouTube by name; it is not Spotify's own file.)",
     "spotify_none": "I could not read this track.",
     "source_off": "Downloads from this site are turned off for now.",
-    "join_first": "To use the bot, first join these channels, then send the link again:",
+    "join_first": "To use the bot, first join these channels, then tap “I joined”:",
+    "joined_btn": "✅ I joined",
+    "error": "Something went wrong. Please try again.",
+    "link_making": "⏳ Making a download link…",
+    "file_link": "🔗 {url}\n\nThis link works until {expires}; after that, tap the button for a new one.",
+    "link_again_btn": "🔄 Get the link",
+    "link_too_big": "Files over {limit} cannot be turned into a link.",
+    "link_unknown": "I no longer have this file; please send it again.",
+    "cmd_start": "Start",
+    "cmd_help": "Help",
+    "cmd_settings": "Default download format",
 }
 
 

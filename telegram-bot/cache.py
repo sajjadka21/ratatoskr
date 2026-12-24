@@ -45,6 +45,39 @@ class UserStore:
                 )
                 """
             )
+            database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_prefs (
+                    user_id INTEGER PRIMARY KEY,
+                    default_format TEXT NOT NULL
+                )
+                """
+            )
+            database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS file_links (
+                    file_unique_id TEXT PRIMARY KEY,
+                    chat_id INTEGER NOT NULL,
+                    message_id INTEGER NOT NULL,
+                    file_id TEXT NOT NULL,
+                    file_name TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    expires_at INTEGER NOT NULL
+                )
+                """
+            )
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS broadcasts (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL)"
+            )
+            database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS broadcast_messages (
+                    broadcast_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    message_id INTEGER NOT NULL
+                )
+                """
+            )
 
     def remember(self, user_id: int, seen_at: int | None = None) -> None:
         seen_at = int(time.time()) if seen_at is None else seen_at
@@ -72,6 +105,27 @@ class UserStore:
             ).fetchone()
         return row[0], row[1]
 
+    def default_format(self, user_id: int) -> str | None:
+        with connection(self.path) as database:
+            row = database.execute(
+                "SELECT default_format FROM user_prefs WHERE user_id = ?", (user_id,)
+            ).fetchone()
+        return row[0] if row else None
+
+    def set_default_format(self, user_id: int, value: str | None) -> None:
+        """None forgets the default, so the bot asks again."""
+        with connection(self.path) as database:
+            if value is None:
+                database.execute("DELETE FROM user_prefs WHERE user_id = ?", (user_id,))
+            else:
+                database.execute(
+                    """
+                    INSERT INTO user_prefs(user_id, default_format) VALUES (?, ?)
+                    ON CONFLICT(user_id) DO UPDATE SET default_format = excluded.default_format
+                    """,
+                    (user_id, value),
+                )
+
     def record_download(self, source: str, ok: bool) -> None:
         column = "ok" if ok else "failed"
         with connection(self.path) as database:
@@ -88,6 +142,45 @@ class UserStore:
         with connection(self.path) as database:
             rows = database.execute("SELECT source, ok, failed FROM download_stats ORDER BY source").fetchall()
         return {source: (ok, failed) for source, ok, failed in rows}
+
+    def file_link(self, file_unique_id: str) -> dict | None:
+        """A file's cache-group copy and its latest temp.sh link, which may have expired."""
+        with connection(self.path) as database:
+            database.row_factory = sqlite3.Row
+            row = database.execute("SELECT * FROM file_links WHERE file_unique_id = ?", (file_unique_id,)).fetchone()
+        return dict(row) if row else None
+
+    def put_file_link(
+        self, file_unique_id: str, chat_id: int, message_id: int, file_id: str, file_name: str, url: str, expires_at: int
+    ) -> None:
+        with connection(self.path) as database:
+            database.execute(
+                "INSERT OR REPLACE INTO file_links VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (file_unique_id, chat_id, message_id, file_id, file_name, url, expires_at),
+            )
+
+    def new_broadcast(self) -> int:
+        with connection(self.path) as database:
+            return database.execute("INSERT INTO broadcasts(created_at) VALUES (?)", (int(time.time()),)).lastrowid
+
+    def add_broadcast_message(self, broadcast_id: int, user_id: int, message_id: int) -> None:
+        with connection(self.path) as database:
+            database.execute(
+                "INSERT INTO broadcast_messages(broadcast_id, user_id, message_id) VALUES (?, ?, ?)",
+                (broadcast_id, user_id, message_id),
+            )
+
+    def broadcast_messages(self, broadcast_id: int) -> list[tuple[int, int]]:
+        """(user_id, message_id) for every copy of a broadcast that was delivered."""
+        with connection(self.path) as database:
+            rows = database.execute(
+                "SELECT user_id, message_id FROM broadcast_messages WHERE broadcast_id = ?", (broadcast_id,)
+            ).fetchall()
+        return [tuple(row) for row in rows]
+
+    def forget_broadcast_messages(self, broadcast_id: int) -> None:
+        with connection(self.path) as database:
+            database.execute("DELETE FROM broadcast_messages WHERE broadcast_id = ?", (broadcast_id,))
 
 
 class MediaCache:

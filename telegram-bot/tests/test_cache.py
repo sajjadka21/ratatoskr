@@ -56,3 +56,34 @@ def test_user_counts_and_download_stats(tmp_path):
     store.record_download("tiktok", False)
     reopened = UserStore(str(tmp_path / "cache.sqlite3"))
     assert reopened.download_stats() == {"tiktok": (0, 1), "youtube": (2, 1)}
+
+
+def test_default_format_persists_and_can_be_cleared(tmp_path):
+    store = UserStore(str(tmp_path / "cache.sqlite3"))
+    assert store.default_format(42) is None
+    store.set_default_format(42, "720")
+    store.set_default_format(42, "audio")
+    assert UserStore(str(tmp_path / "cache.sqlite3")).default_format(42) == "audio"
+    store.set_default_format(42, None)
+    assert store.default_format(42) is None
+
+
+def test_broadcast_messages_persist_until_forgotten(tmp_path):
+    store = UserStore(str(tmp_path / "users.sqlite3"))
+    first, second = store.new_broadcast(), store.new_broadcast()
+    assert first != second
+    store.add_broadcast_message(first, 7, 70)
+    store.add_broadcast_message(second, 8, 80)
+    store = UserStore(str(tmp_path / "users.sqlite3"))
+    assert store.broadcast_messages(first) == [(7, 70)]
+    store.forget_broadcast_messages(first)
+    assert store.broadcast_messages(first) == [] and store.broadcast_messages(second) == [(8, 80)]
+
+
+def test_file_links_persist_and_are_replaced(tmp_path):
+    store = UserStore(str(tmp_path / "users.sqlite3"))
+    assert store.file_link("u1") is None
+    store.put_file_link("u1", -100, 5, "fid", "a.pdf", "https://temp.sh/a/a.pdf", 100)
+    store.put_file_link("u1", -100, 5, "fid", "a.pdf", "https://temp.sh/b/a.pdf", 200)
+    row = UserStore(str(tmp_path / "users.sqlite3")).file_link("u1")
+    assert row["url"] == "https://temp.sh/b/a.pdf" and row["expires_at"] == 200 and row["message_id"] == 5

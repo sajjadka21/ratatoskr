@@ -43,6 +43,7 @@ __pycache__/
 .pytest_cache/
 *.pyc
 /telegram-bot/*.sqlite3
+/telegram-bot/.env
 
 # Android generated files and local SDK paths
 /android/**/build/

@@ -9,13 +9,17 @@ services:
     volumes:
       - bot-data:/data
     # Lets PROXY_URL point at a proxy on the Docker host (host.docker.internal).
+    # Remove extra_hosts if you don't use a proxy on the host: redirects during a
+    # download can still reach it. For stronger isolation, block this container's
+    # access to private ranges at the firewall.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # yt-dlp is updated often because sites change; rebuild now and then:
     #   docker compose build --pull --no-cache && docker compose up -d
     read_only: true
     tmpfs:
-      - /tmp
+      # Downloads are staged here (RAM); raise if UPLOAD_LIMIT_MB is raised with a local Bot API server.
+      - /tmp:size=1g
     security_opt:
       - no-new-privileges:true
 

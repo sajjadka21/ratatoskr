@@ -9,7 +9,9 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from email.message import Message
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urlparse
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 TRAILING = ".,;:!?)]}»"
@@ -26,6 +28,22 @@ def extract_url(text: str) -> str | None:
     return match.group(0).rstrip(TRAILING)
 
 
+# Secrets that can end up in log text: proxy/site credentials in URLs, the bot
+# token in Bot API URLs, signed query parameters, and cookie or auth headers.
+SECRET_PATTERNS = (
+    (re.compile(r"(?<=://)[^/\s@]+@"), "***@"),
+    (re.compile(r"\d{5,}:[A-Za-z0-9_-]{30,}"), "***"),
+    (re.compile(r"(?i)([?&][^=&\s]*(?:token|key|sig|auth|pass|secret|session|cookie|api)[^=&\s]*=)[^&\s]+"), r"\1***"),
+    (re.compile(r"(?i)\b((?:set-)?cookie|(?:proxy-)?authorization)([\"']?\s*[:=]\s*)[^\n]+"), r"\1\2***"),
+)
+
+
+def redact(text: str) -> str:
+    for pattern, replacement in SECRET_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 def is_public_http_url(url: str) -> bool:
     """True for http(s) addresses that do not point inside the server's own
     network. Names are checked here; `resolves_publicly` checks what a name
@@ -36,7 +54,11 @@ def is_public_http_url(url: str) -> bool:
         return False
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return False
-    host = parts.hostname.lower().rstrip(".")
+    return is_public_host(parts.hostname)
+
+
+def is_public_host(host: str) -> bool:
+    host = host.lower().rstrip(".")
     if host == "localhost" or host.endswith((".local", ".internal", ".localhost", ".lan")):
         return False
     try:
@@ -56,6 +78,22 @@ def is_public_ip(value: str) -> bool:
         or address.is_reserved
         or address.is_unspecified
     )
+
+
+def media_hosts(info: dict) -> set[str]:
+    """Hosts yt-dlp would fetch for this media: the final page and every format
+    URL. Redirects can land on hosts the user's link did not name."""
+    formats = [info, *(info.get("formats") or []), *(info.get("requested_formats") or [])]
+    urls = [info.get("webpage_url"), *(f.get(k) for f in formats for k in ("url", "manifest_url"))]
+    hosts = set()
+    for url in urls:
+        try:
+            host = urlparse(url).hostname if isinstance(url, str) else None
+        except ValueError:
+            host = "invalid"  # unparsable: fails is_public_host
+        if host:
+            hosts.add(host)
+    return hosts
 
 
 def resolved_addresses_are_public(addresses: list[str]) -> bool:
@@ -107,23 +145,46 @@ def spotify_search_query(title: str, artist: str) -> str:
 
 # --- choices -------------------------------------------------------------
 
+KIND_CODES = {"video": "v", "audio": "a", "gif": "g", "subs": "s"}
+# Clips shorter than this are also offered as a GIF (a silent looping animation).
+GIF_MAX_SECONDS = 15
+
+
 @dataclass(frozen=True)
 class Choice:
-    kind: str  # "video" or "audio"
+    kind: str  # "video", "audio", "gif" or "subs"
     height: int | None = None
 
     def encode(self, token: str) -> str:
-        return f"{'v' if self.kind == 'video' else 'a'}:{self.height or 0}:{token}"
+        return f"{KIND_CODES[self.kind]}:{self.height or 0}:{token}"
 
 
 def decode_choice(data: str) -> tuple[Choice, str] | None:
     parts = (data or "").split(":")
-    if len(parts) != 3 or parts[0] not in ("v", "a") or not parts[1].isdigit():
+    kinds = {code: kind for kind, code in KIND_CODES.items()}
+    if len(parts) != 3 or parts[0] not in kinds or not parts[1].isdigit():
         return None
-    height = int(parts[1])
-    if parts[0] == "a":
-        return Choice("audio"), parts[2]
-    return Choice("video", height or None), parts[2]
+    kind = kinds[parts[0]]
+    return Choice(kind, (int(parts[1]) or None) if kind == "video" else None), parts[2]
+
+
+# What a user can pick in /settings: always ask, or one format used without asking.
+DEFAULT_FORMATS = ("ask", "best", "1080", "720", "480", "360", "audio")
+
+
+def default_choice(saved: str | None, offered: list[Choice]) -> Choice | None:
+    """The user's saved default as a choice for this link, or None to ask. A
+    video height the link lacks is fine (video_format falls back to the best
+    below it); a kind the link does not offer (video for a song) means ask."""
+    if saved == "audio":
+        choice = Choice("audio")
+    elif saved == "best":
+        choice = Choice("video")
+    elif saved and saved.isdigit():
+        choice = Choice("video", int(saved))
+    else:
+        return None
+    return choice if any(c.kind == choice.kind for c in offered) else None
 
 
 def offered_heights(available: list[int | None]) -> list[int]:
@@ -155,6 +216,27 @@ def human_size(size: int) -> str:
     return f"{size} B"
 
 
+def clock(seconds: float) -> str:
+    minutes, seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
+
+
+def progress_text(done: int, total: int | None, speed: float | None, eta: float | None) -> str:
+    """A bar and percentage when the size is known, then size, speed and time
+    left; whatever is unknown is left out."""
+    parts = [human_size(done) + (f" / {human_size(total)}" if total else "")]
+    if speed:
+        parts.append(f"{human_size(int(speed))}/s")
+    if eta is not None:
+        parts.append(f"⏱ {clock(eta)}")
+    line = " · ".join(parts)
+    if not total:
+        return line
+    filled = min(10, done * 10 // total)
+    return f"{'▰' * filled}{'▱' * (10 - filled)} {min(100, done * 100 // total)}%\n{line}"
+
+
 def media_identity(info: dict, target: str) -> str:
     """Stable yt-dlp identity, falling back to the requested target."""
     extractor = info.get("extractor_key") or info.get("extractor")
@@ -164,14 +246,50 @@ def media_identity(info: dict, target: str) -> str:
     return info.get("webpage_url") or info.get("original_url") or target
 
 
-def media_cache_key(identity: str, choice: Choice, access_scope: int) -> str:
-    """Keep cached media scoped to the requester; credentials may be configured."""
-    return f"user:{access_scope}|{identity}|{choice.kind}:{choice.height or 0}"
+def media_cache_key(identity: str, choice: Choice) -> str:
+    """Shared by all users: the cache is off whenever cookies are configured."""
+    return f"{identity}|{choice.kind}:{choice.height or 0}"
+
+
+def subtitle_track(info: dict, user_language: str | None) -> tuple[str, bool] | None:
+    """The subtitle language to offer and whether it is an auto caption: the
+    user's language, then English, then the video's own. Written subtitles in
+    any language beat auto captions, which YouTube machine-translates."""
+    wanted = [w for w in ((user_language or "").split("-")[0].lower(), "en", info.get("language")) if w]
+    for auto in (False, True):
+        tracks = [k for k in info.get("automatic_captions" if auto else "subtitles") or {} if k != "live_chat"]
+        for want in wanted:
+            for key in tracks:
+                if key == want or key.startswith(want + "-"):
+                    return key, auto
+        if tracks and not auto:
+            return tracks[0], False
+    return None
 
 
 def safe_filename(name: str, fallback: str = "file") -> str:
     cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", name).strip(" .")
     return cleaned[:120] or fallback
+
+
+# Responses that are pages or stream manifests go to yt-dlp; anything else is a file.
+NOT_FILES = (
+    "text/html", "application/xhtml+xml", "application/vnd.apple.mpegurl",
+    "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl", "application/dash+xml",
+)
+
+
+def is_direct_file(content_type: str | None) -> bool:
+    return (content_type or "").split(";")[0].strip().lower() not in NOT_FILES
+
+
+def direct_file_name(url: str, content_disposition: str | None) -> str:
+    """The server's suggested name (filename* included), else the URL's last path part."""
+    header = Message()
+    if content_disposition:
+        header["content-disposition"] = content_disposition
+    name = header.get_filename() or unquote(PurePosixPath(urlparse(url).path).name)
+    return safe_filename(name)
 
 
 # --- admin settings ------------------------------------------------------
@@ -208,7 +326,7 @@ def normalize_channel(value: str) -> str | None:
 
 def load_settings(path: str) -> dict:
     """Saved admin settings; defaults when the file is missing or unreadable."""
-    settings = {"disabled_sources": [], "sponsors": []}
+    settings = {"disabled_sources": [], "sponsors": [], "shorten": True}
     try:
         with open(path, encoding="utf-8") as handle:
             saved = json.load(handle)
@@ -217,6 +335,7 @@ def load_settings(path: str) -> dict:
     if isinstance(saved, dict):
         settings["disabled_sources"] = [s for s in saved.get("disabled_sources", []) if s in SOURCES]
         settings["sponsors"] = [c for c in map(normalize_channel, saved.get("sponsors", [])) if c]
+        settings["shorten"] = saved.get("shorten") is not False
     return settings
 
 
@@ -225,3 +344,23 @@ def save_settings(path: str, settings: dict) -> None:
     with open(temporary, "w", encoding="utf-8") as handle:
         json.dump(settings, handle, indent=2)
     os.replace(temporary, path)  # atomic: a crash never leaves half a file
+
+
+BUTTON_URL_RE = re.compile(r"^(https?://|tg://)\S+$", re.IGNORECASE)
+
+
+def parse_buttons(value: str) -> list[list[tuple[str, str]]] | int:
+    """'Label - https://link' per button, ' | ' between buttons, one row per line.
+    Returns the rows of (label, url), or the 1-based number of the first bad line."""
+    rows = []
+    for number, line in enumerate(value.splitlines(), 1):
+        if not line.strip():
+            continue
+        row = []
+        for button in line.split(" | "):
+            label, _, url = button.strip().rpartition(" - ")
+            if not label.strip() or not BUTTON_URL_RE.match(url.strip()):
+                return number
+            row.append((label.strip(), url.strip()))
+        rows.append(row)
+    return rows or 1

@@ -1,0 +1,668 @@
+import asyncio
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+FILTERED = [(None, None, None, "", ("10.10.34.36", 0))]  # what filtered DNS answers
+URL = "https://x.com/amirreza_gif/status/2130262988502237295/video/1"
+
+
+def load_bot(tmp_path, monkeypatch):
+    monkeypatch.setenv("CACHE_DB_PATH", str(tmp_path / "cache.sqlite3"))
+    monkeypatch.setenv("STATE_FILE", str(tmp_path / "state.json"))
+    import bot
+
+    monkeypatch.setattr(bot.socket, "getaddrinfo", lambda *args: FILTERED)
+    return bot
+
+
+def test_behind_a_proxy_local_dns_answers_are_ignored(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "PROXY_URL", "socks5h://proxy:1080")
+    assert asyncio.run(bot.resolves_publicly(URL))
+
+
+def test_without_a_proxy_private_answers_are_rejected(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "PROXY_URL", None)
+    assert not asyncio.run(bot.resolves_publicly(URL))
+
+
+class FakeQuery:
+    def __init__(self, data):
+        self.data, self.answers, self.edits = data, [], []
+        self.message = FakeMessage()
+
+    async def answer(self, text=None):
+        self.answers.append(text)
+
+    async def edit_message_text(self, text):
+        self.edits.append(text)
+
+
+class FakeMessage:
+    chat_id = 7
+
+    def __init__(self):
+        self.replies, self.deleted = [], False
+
+    async def reply_text(self, text, **kwargs):
+        self.replies.append(text)
+        return self
+
+    async def delete(self):
+        self.deleted = True
+
+
+class FakeUpdate:
+    def __init__(self, query, user_id=7):
+        self.callback_query = query
+        self.effective_user = type("U", (), {"id": user_id, "language_code": "en"})()
+        self.effective_message = query.message
+
+
+class FakeContext:
+    def __init__(self):
+        self.user_data = {}
+
+
+def test_download_over_the_limit_raises_too_big(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+
+    class SkippingYDL:
+        def __init__(self, options):
+            self.options = options
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, target, download):
+            self.options["logger"].debug("[download] File is larger than max-filesize (9 bytes > 1 bytes). Aborting.")
+            (tmp_path / "dl" / "audio.f251.webm").write_bytes(b"x")  # the merge's other half
+
+    (tmp_path / "dl").mkdir()
+    monkeypatch.setattr(bot.yt_dlp, "YoutubeDL", SkippingYDL)
+    try:
+        bot.download("https://example.com/v", bot.Choice("video", 720), str(tmp_path / "dl"))
+    except bot.TooBig:
+        pass
+    else:
+        raise AssertionError("expected TooBig")
+
+
+def test_download_with_nothing_and_no_size_skip_is_a_plain_failure(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+
+    class EmptyYDL(dict):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def extract_info(self, target, download):
+            return None
+
+    monkeypatch.setattr(bot.yt_dlp, "YoutubeDL", EmptyYDL)
+    try:
+        bot.download("https://example.com/v", bot.Choice("video", 720), str(tmp_path))
+    except bot.TooBig:
+        raise AssertionError("not a size skip")
+    except RuntimeError:
+        pass
+
+
+def test_busy_user_gets_a_toast_and_keeps_the_choice(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    context = FakeContext()
+    context.user_data["pending"] = {"tok": {"identity": "x", "at": bot.time.monotonic()}}
+    query = FakeQuery("v:720:tok")
+    bot.busy_users.add(7)
+    try:
+        asyncio.run(bot.on_choice(FakeUpdate(query), context))
+    finally:
+        bot.busy_users.discard(7)
+    assert query.answers == [bot.text("en", "busy")]
+    assert query.edits == []
+    assert "tok" in context.user_data["pending"]
+
+
+def test_unknown_choice_is_answered_once_and_marked_expired(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    query = FakeQuery("v:720:gone")
+    asyncio.run(bot.on_choice(FakeUpdate(query), FakeContext()))
+    assert query.answers == [None]
+    assert query.edits == [bot.text("en", "expired")]
+
+
+def test_joined_button_rechecks_then_handles_the_link(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    context = FakeContext()
+    token = bot.remember_pending(context, {"link": URL, "at": bot.time.monotonic()})
+    missing = [["@chan"]]
+    handled = []
+
+    async def fake_missing(context, user_id):
+        return missing[0]
+
+    async def fake_handle(context, user_id, lang, message, url):
+        handled.append(url)
+
+    monkeypatch.setattr(bot, "missing_sponsors", fake_missing)
+    monkeypatch.setattr(bot, "handle_link", fake_handle)
+    query = FakeQuery(f"j:{token}")
+    asyncio.run(bot.on_joined(FakeUpdate(query), context))
+    assert query.answers == [bot.text("en", "join_first")] and handled == []
+
+    missing[0] = []
+    query = FakeQuery(f"j:{token}")
+    asyncio.run(bot.on_joined(FakeUpdate(query), context))
+    assert query.answers == [None] and handled == [URL] and query.message.deleted
+
+    query = FakeQuery(f"j:{token}")
+    asyncio.run(bot.on_joined(FakeUpdate(query), context))
+    assert query.edits == [bot.text("en", "expired")]
+
+
+def test_media_on_a_private_host_is_rejected(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "PROXY_URL", "socks5h://proxy:1080")
+    assert asyncio.run(bot.media_is_public({"url": "https://cdn.example/a.mp4"}))
+    assert not asyncio.run(bot.media_is_public({"webpage_url": "http://127.0.0.1/x"}))
+
+
+def test_not_allowed_users_are_not_stored(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "ALLOWED", {1})
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+    update = FakeUpdate(FakeQuery("x"), user_id=7)
+    assert not asyncio.run(bot.allowed(update))
+    assert bot.USER_STORE.user_ids() == []
+    update = FakeUpdate(FakeQuery("x"), user_id=1)
+    assert asyncio.run(bot.allowed(update))
+    assert bot.USER_STORE.user_ids() == [1]
+
+
+def test_error_handler_replies_in_private_and_never_raises(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    context = type("C", (), {"error": ValueError("boom")})()
+    message = FakeMessage()
+    update = bot.Update.de_json(
+        {"update_id": 1, "message": {"message_id": 1, "date": 0, "chat": {"id": 7, "type": "private"}, "text": "x"}},
+        None,
+    )
+    monkeypatch.setattr(bot.Update, "effective_message", property(lambda self: message))
+    asyncio.run(bot.on_error(update, context))
+    assert message.replies == [bot.text(None, "error")]
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("network down")
+
+    message.reply_text = broken
+    asyncio.run(bot.on_error(update, context))  # must not raise
+    asyncio.run(bot.on_error(None, context))
+
+
+def test_table_aligns_columns():
+    import bot
+
+    assert bot.table([("a", 1, "x"), ("long", 100, "yy")]) == "<pre>a       1  x\nlong  100  yy</pre>"
+    assert bot.table([("<x>", "&")]) == "<pre>&lt;x&gt;  &amp;</pre>"
+
+
+class FakeAdminQuery(FakeQuery):
+    async def answer(self, text=None):
+        self.answers.append(text)
+
+    async def edit_message_text(self, text, **kwargs):
+        self.edits.append(text)
+
+
+def test_admin_buttons_toggle_sources_and_remove_sponsors(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "ADMINS", {7})
+    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": ["@chan"], "shorten": True})
+    query = FakeAdminQuery("p:src:youtube")
+    asyncio.run(bot.on_admin(FakeUpdate(query), FakeContext()))
+    assert bot.settings["disabled_sources"] == ["youtube"] and query.answers == ["youtube is now off."]
+    asyncio.run(bot.on_admin(FakeUpdate(FakeAdminQuery("p:src:youtube")), FakeContext()))
+    assert bot.settings["disabled_sources"] == []
+    query = FakeAdminQuery("p:rm:@chan")
+    asyncio.run(bot.on_admin(FakeUpdate(query), FakeContext()))
+    assert bot.settings["sponsors"] == [] and "@chan\n" not in query.edits[0]
+    assert bot.load_settings(str(tmp_path / "state.json")) == bot.settings
+
+
+def test_admin_buttons_ignore_non_admins_and_forged_data(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "ADMINS", {1})
+    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True})
+    query = FakeAdminQuery("p:src:youtube")
+    asyncio.run(bot.on_admin(FakeUpdate(query, user_id=7), FakeContext()))
+    assert bot.settings["disabled_sources"] == [] and query.answers == [None] and query.edits == []
+    query = FakeAdminQuery("p:src:nope")
+    asyncio.run(bot.on_admin(FakeUpdate(query, user_id=1), FakeContext()))
+    assert bot.settings["disabled_sources"] == [] and query.answers == [None] and len(query.edits) == 1
+
+
+def test_admin_callbacks_never_catch_download_choices(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    for choice in (bot.Choice("video", 720), bot.Choice("audio"), bot.Choice("gif")):
+        assert not choice.encode("tok").startswith(("p:", "b:"))
+
+
+class FakeChatMessage:
+    chat_id = 7
+
+    def __init__(self, message_id=1, text=None, forward_origin=None):
+        self.message_id, self.text, self.forward_origin = message_id, text, forward_origin
+        self.replies, self.edits = [], []
+
+    async def reply_text(self, text, **kwargs):
+        self.replies.append((text, kwargs.get("reply_markup")))
+        return self
+
+    async def edit_text(self, text, **kwargs):
+        self.edits.append((text, kwargs.get("reply_markup")))
+
+
+class FakeBroadcastQuery(FakeAdminQuery):
+    def __init__(self, data, message):
+        super().__init__(data)
+        self.message, self.markups = message, []
+
+    async def answer(self, text=None, show_alert=False):
+        self.answers.append(text)
+
+    async def edit_message_reply_markup(self, markup):
+        self.markups.append(markup)
+
+
+class FakeBot:
+    def __init__(self, unreachable=()):
+        self.unreachable, self.sent, self.deleted = set(unreachable), [], []
+
+    async def copy_message(self, chat_id, from_chat_id, message_id, reply_markup=None):
+        return await self.deliver(chat_id, ("copy", from_chat_id, message_id, reply_markup))
+
+    async def forward_message(self, chat_id, from_chat_id, message_id):
+        return await self.deliver(chat_id, ("forward", from_chat_id, message_id))
+
+    async def deliver(self, chat_id, what):
+        if chat_id in self.unreachable:
+            from telegram.error import Forbidden
+
+            raise Forbidden("bot was blocked by the user")
+        self.sent.append((chat_id, what))
+        return type("M", (), {"message_id": 100 + len(self.sent)})()
+
+    async def delete_message(self, chat_id, message_id):
+        self.deleted.append((chat_id, message_id))
+        return True
+
+
+class FakeApplication:
+    def __init__(self):
+        self.tasks = []
+
+    def create_task(self, coroutine, **kwargs):
+        self.tasks.append(coroutine)
+
+
+class FakeBroadcastContext(FakeContext):
+    def __init__(self, bot):
+        super().__init__()
+        self.bot, self.application = bot, FakeApplication()
+
+
+def message_update(message, user_id=7):
+    update = FakeUpdate(FakeQuery("x"), user_id)
+    update.message = message
+    return update
+
+
+def run_tasks(context):
+    while context.application.tasks:
+        asyncio.run(context.application.tasks.pop(0))
+
+
+def test_broadcast_with_buttons_is_sent_to_everyone_then_deleted(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "ADMINS", {7})
+    monkeypatch.setattr(bot, "BROADCAST_RATE", 10_000)
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+    for user_id in (7, 8, 9):
+        bot.USER_STORE.remember(user_id)
+    context = FakeBroadcastContext(FakeBot(unreachable={9}))
+    panel = FakeChatMessage()
+
+    asyncio.run(bot.on_broadcast(FakeUpdate(FakeBroadcastQuery("b:new", panel)), context))
+    assert panel.replies[0][0] == bot.BROADCAST_PROMPT
+    try:
+        asyncio.run(bot.on_broadcast_draft(message_update(FakeChatMessage(message_id=50)), context))
+    except bot.ApplicationHandlerStop:
+        pass
+    asyncio.run(bot.on_broadcast(FakeUpdate(FakeBroadcastQuery("b:buttons", panel)), context))
+    reply = FakeChatMessage(message_id=51, text="no link")
+    try:
+        asyncio.run(bot.on_broadcast_draft(message_update(reply), context))
+    except bot.ApplicationHandlerStop:
+        pass
+    assert reply.replies[0][0].startswith("Line 1 is not a button") and context.user_data["broadcast"]["step"] == "buttons"
+    reply = FakeChatMessage(message_id=52, text="Site - https://example.com")
+    try:
+        asyncio.run(bot.on_broadcast_draft(message_update(reply), context))
+    except bot.ApplicationHandlerStop:
+        pass
+    assert "3 users with the buttons above" in reply.replies[0][0]
+
+    status = FakeChatMessage()
+    asyncio.run(bot.on_broadcast(FakeUpdate(FakeBroadcastQuery("b:send", status)), context))
+    asyncio.run(bot.on_broadcast(FakeUpdate(FakeBroadcastQuery("b:send", status)), context))  # double tap
+    run_tasks(context)
+    preview, *sent = context.bot.sent  # the preview went to the admin when the buttons were set
+    assert preview[0] == 7 and [chat for chat, _ in sent] == [7, 8]
+    assert all(what[2] == 50 and what[3].inline_keyboard[0][0].url == "https://example.com" for _, what in sent)
+    body, keyboard = status.edits[-1]
+    assert "Delivered    2\nNot reached  1" in body
+    delete_data = keyboard.inline_keyboard[0][0].callback_data
+
+    query = FakeBroadcastQuery(delete_data, status)
+    asyncio.run(bot.on_broadcast(FakeUpdate(query), context))
+    confirm = query.markups[0].inline_keyboard[0][0].callback_data
+    asyncio.run(bot.on_broadcast(FakeUpdate(FakeBroadcastQuery(confirm, status)), context))
+    run_tasks(context)
+    assert context.bot.deleted == [(7, 102), (8, 103)]
+    assert "Deleted  2" in status.edits[-1][0]
+    query = FakeBroadcastQuery(confirm, status)  # a second tap after deletion
+    asyncio.run(bot.on_broadcast(FakeUpdate(query), context))
+    assert query.answers == ["This is no longer available."] and context.application.tasks == []
+
+
+def test_forwarded_broadcast_is_forwarded_and_others_pass_through(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "ADMINS", {7})
+    monkeypatch.setattr(bot, "BROADCAST_RATE", 10_000)
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+    bot.USER_STORE.remember(8)
+    context = FakeBroadcastContext(FakeBot())
+    asyncio.run(bot.on_broadcast_draft(message_update(FakeChatMessage(text=URL)), context))  # not composing: no stop
+
+    context.user_data["broadcast"] = {"step": "message"}
+    forwarded = FakeChatMessage(message_id=60, forward_origin=object())
+    try:
+        asyncio.run(bot.on_broadcast_draft(message_update(forwarded), context))
+    except bot.ApplicationHandlerStop:
+        pass
+    labels = [b.text for b in forwarded.replies[0][1].inline_keyboard[0]]
+    assert "as a forward" in forwarded.replies[0][0] and not any("Buttons" in label for label in labels)
+    asyncio.run(bot.on_broadcast(FakeUpdate(FakeBroadcastQuery("b:send", FakeChatMessage())), context))
+    run_tasks(context)
+    assert context.bot.sent == [(8, ("forward", 7, 60))]
+
+
+def test_broadcast_buttons_ignore_non_admins(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "ADMINS", {1})
+    context = FakeBroadcastContext(FakeBot())
+    context.user_data["broadcast"] = {"step": "ready", "forward": False, "rows": [], "chat_id": 7, "message_id": 1}
+    query = FakeBroadcastQuery("b:send", FakeChatMessage())
+    asyncio.run(bot.on_broadcast(FakeUpdate(query, user_id=7), context))
+    assert query.answers == [None] and context.application.tasks == [] and "broadcast" in context.user_data
+
+
+def test_paced_waits_out_flood_control_and_skips_blocked_chats(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "BROADCAST_RATE", 10_000)
+    calls = []
+
+    async def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise bot.RetryAfter(0)
+        return "ok"
+
+    assert asyncio.run(bot.paced(flaky)) == "ok" and len(calls) == 2
+    assert asyncio.run(bot.paced(lambda: FakeBot({1}).deliver(1, None))) is None
+
+
+def serve(bot, monkeypatch, handler):
+    import httpx
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(bot, "PROXY_URL", "socks5h://proxy:1080")  # skip local DNS in tests
+    monkeypatch.setattr(bot.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **{k: v for k, v in kw.items() if k != "proxy"}))
+
+
+class FileBot:
+    def __init__(self):
+        self.documents = []
+
+    async def send_document(self, chat_id, document, filename):
+        self.documents.append((chat_id, filename, document.read()))
+
+
+class FileNote(FakeMessage):
+    def __init__(self):
+        super().__init__()
+        self.edits = []
+
+    async def edit_text(self, text, **kwargs):
+        self.edits.append(text)
+
+
+def send(bot, url="https://files.example.com/a/report.pdf"):
+    context, note = FakeContext(), FileNote()
+    context.bot = FileBot()
+    handled = asyncio.run(bot.send_direct_file(context, 7, "en", url, note))
+    return handled, context.bot.documents, note
+
+
+def test_direct_file_is_sent_as_a_document_after_a_redirect(tmp_path, monkeypatch):
+    import httpx
+
+    bot = load_bot(tmp_path, monkeypatch)
+    serve(bot, monkeypatch, lambda r: httpx.Response(302, headers={"location": "/real.pdf"}) if r.url.path != "/real.pdf"
+          else httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF"))
+    handled, documents, note = send(bot)
+    assert handled and documents == [(7, "real.pdf", b"%PDF")] and note.deleted
+    assert 7 not in bot.busy_users
+
+
+def test_web_pages_go_on_to_yt_dlp(tmp_path, monkeypatch):
+    import httpx
+
+    bot = load_bot(tmp_path, monkeypatch)
+    serve(bot, monkeypatch, lambda r: httpx.Response(200, headers={"content-type": "text/html"}, content=b"<html>"))
+    assert send(bot)[0] is False
+    serve(bot, monkeypatch, lambda r: httpx.Response(403))
+    assert send(bot)[0] is False
+
+
+def test_direct_file_over_the_limit_is_refused_even_without_a_length(tmp_path, monkeypatch):
+    import httpx
+
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "UPLOAD_LIMIT", 10)
+
+    async def chunks():
+        yield b"x" * 8
+        yield b"x" * 8
+
+    serve(bot, monkeypatch, lambda r: httpx.Response(200, content=chunks()))
+    handled, documents, note = send(bot)
+    assert handled and not documents and "larger than" in note.edits[-1]
+
+
+def test_direct_file_redirect_into_the_local_network_is_rejected(tmp_path, monkeypatch):
+    import httpx
+
+    bot = load_bot(tmp_path, monkeypatch)
+    serve(bot, monkeypatch, lambda r: httpx.Response(302, headers={"location": "http://127.0.0.1/secret"}))
+    handled, documents, note = send(bot)
+    assert handled and not documents and note.edits[-1] == "That link was not accepted."
+
+
+class LinkFile:
+    def __init__(self, file_id, unique_id="u1", file_name="a.pdf"):
+        self.file_id, self.file_unique_id, self.file_name, self.file_size = file_id, unique_id, file_name, 4
+
+
+class LinkMessage(FileNote):
+    def __init__(self, chat_id, message_id, file_id):
+        super().__init__()
+        self.chat_id, self.message_id, self.document = chat_id, message_id, LinkFile(file_id)
+        self.effective_attachment = self.document
+        self.forwarded = []
+
+    async def forward(self, chat_id):
+        self.forwarded.append(chat_id)
+        return LinkMessage(chat_id, 900, "cache-fid")
+
+
+class LinkBot:
+    def __init__(self):
+        self.fetched = []
+
+    async def get_file(self, file_id):
+        self.fetched.append(file_id)
+
+        class File:
+            async def download_to_drive(self, path):
+                path.write_bytes(b"%PDF")
+
+        return File()
+
+
+def test_file_link_is_uploaded_reused_and_renewed_from_the_cache_group(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "CACHE_CHAT_ID", -100)
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+    uploads = []
+    monkeypatch.setattr(bot, "upload_temp_sh", lambda path, progress=None: uploads.append(path.read_bytes()) or f"https://temp.sh/{len(uploads)}/a.pdf")
+    context = FakeContext()
+    context.bot = LinkBot()
+
+    message, note = LinkMessage(7, 1, "user-fid"), FileNote()
+    asyncio.run(bot.send_file_link(context, 7, "en", "u1", note, message))
+    assert message.forwarded == [-100] and context.bot.fetched == ["cache-fid"] and uploads == [b"%PDF"]
+    assert "https://temp.sh/1/a.pdf" in note.edits[-1]
+    row = bot.USER_STORE.file_link("u1")
+    assert (row["chat_id"], row["message_id"], row["file_name"]) == (-100, 900, "a.pdf")
+
+    note = FileNote()  # the same file again while the link works
+    asyncio.run(bot.send_file_link(context, 7, "en", "u1", note, LinkMessage(7, 2, "user-fid")))
+    assert len(uploads) == 1 and "https://temp.sh/1/a.pdf" in note.edits[-1]
+
+    bot.USER_STORE.put_file_link("u1", -100, 900, "cache-fid", "a.pdf", row["url"], int(bot.time.time()))
+    note = FileNote()  # expired: the button fetches the cache group's copy again
+    asyncio.run(bot.send_file_link(context, 7, "en", "u1", note))
+    assert context.bot.fetched == ["cache-fid", "cache-fid"] and "https://temp.sh/2/a.pdf" in note.edits[-1]
+    assert bot.USER_STORE.file_link("u1")["expires_at"] > bot.time.time() + 2 * 86400
+    assert 7 not in bot.busy_users
+
+    note = FileNote()
+    asyncio.run(bot.send_file_link(context, 7, "en", "nope", note))
+    assert note.edits == [bot.text("en", "link_unknown")]
+
+
+def test_queued_jobs_see_their_place_and_run_in_order(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "PROGRESS_SECONDS", 0.01)
+
+    class Note:
+        def __init__(self):
+            self.texts = []
+
+        async def edit_text(self, body, **kwargs):
+            self.texts.append(body)
+
+    async def scenario():
+        monkeypatch.setattr(bot, "download_slots", asyncio.Semaphore(1))
+        first, second, third = Note(), Note(), Note()
+        order = []
+
+        async def job(note, name):
+            async with bot.download_slot(note, "en") as waited:
+                order.append((name, waited))
+                await asyncio.sleep(0.05)
+
+        await asyncio.gather(job(first, 1), job(second, 2), job(third, 3))
+        assert order == [(1, False), (2, True), (3, True)]
+        assert first.texts == []
+        assert second.texts == [bot.text("en", "queued", position=1)]
+        assert third.texts[:2] == [bot.text("en", "queued", position=2), bot.text("en", "queued", position=1)]
+        assert bot.queue == [] and not bot.download_slots.locked()
+
+    asyncio.run(scenario())
+
+
+def test_download_status_adds_progress_once_bytes_arrive(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    assert bot.download_status("en", {}) == bot.text("en", "downloading")
+    status = bot.download_status("en", {"downloaded_bytes": 512, "total_bytes_estimate": 1024, "eta": 1})
+    assert status.endswith("▰▰▰▰▰▱▱▱▱▱ 50%\n512 B / 1.0 KB · ⏱ 0:01")
+
+
+def test_temp_sh_upload_reports_progress_and_sends_the_whole_file(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    path = tmp_path / "clip.bin"
+    path.write_bytes(b"x" * 300_000)
+    sent = {}
+
+    def handler(request):
+        sent["body"] = request.read()
+        return bot.httpx.Response(200, text="https://temp.sh/abc/clip.bin")
+
+    client = bot.httpx.Client(transport=bot.httpx.MockTransport(handler))
+    monkeypatch.setattr(bot.httpx, "post", lambda url, proxy=None, **kwargs: client.post(url, **kwargs))
+    progress = {}
+    assert bot.upload_temp_sh(path, progress) == "https://temp.sh/abc/clip.bin"
+    assert sent["body"].count(b"x") == 300_000
+    assert progress["downloaded_bytes"] == progress["total_bytes"] == 300_000
+    assert bot.download_status("en", progress, "link_making").startswith(bot.text("en", "link_making") + "\n▰▰▰▰▰▰▰▰▰▰ 100%")
+
+
+def test_temp_sh_links_are_shortened_only_with_a_key_and_while_on(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True})
+    asked = []
+    answer = {"status": "success", "shortenedUrl": "https://xl.gl/Ab3"}
+
+    def fake_get(url, params, **kwargs):
+        asked.append(params)
+        return bot.httpx.Response(200, json=answer)
+
+    monkeypatch.setattr(bot.httpx, "get", fake_get)
+    long_url = "https://temp.sh/abc/a.pdf"
+    monkeypatch.setattr(bot, "XLGL_API_KEY", None)
+    assert bot.shorten(long_url) == long_url and asked == []
+
+    monkeypatch.setattr(bot, "XLGL_API_KEY", "k")
+    assert bot.shorten(long_url) == "https://xl.gl/Ab3" and asked == [{"api": "k", "url": long_url}]
+    answer = {"status": "error", "message": "Too many requests.", "shortenedUrl": ""}
+    assert bot.shorten(long_url) == long_url
+    answer = ["not", "an", "object"]
+    assert bot.shorten(long_url) == long_url
+
+    monkeypatch.setattr(bot, "ADMINS", {7})
+    monkeypatch.setattr(bot, "STATE_FILE", str(tmp_path / "state.json"))
+    query = FakeAdminQuery("p:short")
+    asyncio.run(bot.on_admin(FakeUpdate(query), FakeContext()))
+    assert bot.settings["shorten"] is False and query.answers == ["Short links are now off."]
+    assert bot.load_settings(str(tmp_path / "state.json"))["shorten"] is False
+    assert bot.shorten(long_url) == long_url and len(asked) == 3
+
+
+def test_short_link_toggle_needs_a_key(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True})
+    monkeypatch.setattr(bot, "ADMINS", {7})
+    monkeypatch.setattr(bot, "XLGL_API_KEY", None)
+    asyncio.run(bot.on_admin(FakeUpdate(FakeAdminQuery("p:short")), FakeContext()))
+    assert bot.settings["shorten"] is True
+    assert "p:short" not in str(bot.admin_view()[1].to_dict())

@@ -60,5 +60,5 @@
 .update-prompt__actions .update-prompt__primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--bg-base, #101518);
+  color: var(--accent-ink);
 }

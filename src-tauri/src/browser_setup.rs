@@ -156,9 +156,10 @@ fn launch(program: &str, argument: &str) -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        // `start` finds the browser through Windows' App Paths registration.
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", program, argument])
+        let executable =
+            find_windows_browser(program).ok_or_else(|| format!("{program} was not found"))?;
+        std::process::Command::new(executable)
+            .arg(argument)
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map(|_| ())
@@ -172,4 +173,42 @@ fn launch(program: &str, argument: &str) -> Result<(), String> {
             .map(|_| ())
             .map_err(|error| error.to_string())
     }
+}
+
+/// Resolves a browser's registered executable from Windows App Paths without
+/// invoking `cmd.exe`, so arguments containing shell metacharacters are passed
+/// directly to the browser process.
+#[cfg(windows)]
+fn find_windows_browser(program: &str) -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let exe_name = if program.ends_with(".exe") {
+        program.to_owned()
+    } else {
+        format!("{program}.exe")
+    };
+    for hive in ["HKCU", "HKLM"] {
+        let key =
+            format!("{hive}\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\{exe_name}");
+        let Ok(output) = std::process::Command::new("reg.exe")
+            .args(["query", &key, "/ve"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        else {
+            continue;
+        };
+        if !output.status.success() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        for line in text.lines() {
+            if let Some((_, value)) = line.split_once("REG_SZ") {
+                let candidate = PathBuf::from(value.trim().trim_matches('"'));
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
 }

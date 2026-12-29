@@ -165,11 +165,12 @@ impl Ffmpeg {
             .map_err(|error| FfmpegError::Start(error.to_string()))?;
         let mut stderr = child.stderr.take();
         let collect = async move {
-            let mut text = String::new();
-            if let Some(stderr) = stderr.as_mut() {
-                let _ = stderr.read_to_string(&mut text).await;
+            let mut bytes = Vec::new();
+            if let Some(stderr) = stderr.take() {
+                const MAX_STDERR_BYTES: u64 = 64 * 1024;
+                let _ = stderr.take(MAX_STDERR_BYTES).read_to_end(&mut bytes).await;
             }
-            text
+            String::from_utf8_lossy(&bytes).into_owned()
         };
 
         let (status, errors) = tokio::select! {
@@ -287,16 +288,24 @@ async fn extract_checked(
             let mut zip = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
             let mut programs = Vec::new();
             for index in 0..zip.len() {
-                let mut entry = zip.by_index(index).map_err(|error| error.to_string())?;
+                let entry = zip.by_index(index).map_err(|error| error.to_string())?;
                 let name = entry.name().replace('\\', "/");
                 let Some(file_name) = name.rsplit('/').next() else {
                     continue;
                 };
                 if name.contains("/bin/") && matches!(file_name, "ffmpeg.exe" | "ffprobe.exe") {
+                    const MAX_BINARY_BYTES: u64 = 256 * 1024 * 1024;
+                    if entry.size() > MAX_BINARY_BYTES {
+                        return Err("an extracted FFmpeg binary exceeds the size limit".to_owned());
+                    }
                     let mut bytes = Vec::with_capacity(entry.size() as usize);
                     entry
+                        .take(MAX_BINARY_BYTES + 1)
                         .read_to_end(&mut bytes)
                         .map_err(|error| error.to_string())?;
+                    if bytes.len() as u64 > MAX_BINARY_BYTES {
+                        return Err("an extracted FFmpeg binary exceeds the size limit".to_owned());
+                    }
                     programs.push((file_name.to_owned(), bytes));
                 }
             }

@@ -120,18 +120,26 @@
   addEventListener("scroll", place, { passive: true });
   addEventListener("resize", place, { passive: true });
 
-  button.addEventListener("click", (event) => {
+  button.addEventListener("click", async (event) => {
     event.preventDefault();
     event.stopPropagation();
+    const video = current;
+    if (!video) return;
     // A plain file (not a stream the page assembles) downloads directly;
     // otherwise the page goes to yt-dlp, which finds the video itself.
-    const direct = directSource(current);
-    chrome.runtime.sendMessage(
-      direct
-        ? { type: "download-file", url: direct, referrer: location.href }
-        : { type: "download-page", url: location.href }
-    );
-    label.textContent = chrome.i18n.getMessage("overlaySent");
+    const direct = directSource(video);
+    try {
+      const result = await chrome.runtime.sendMessage(
+        direct
+          ? { type: "download-file", url: direct, referrer: location.href }
+          : { type: "download-page", url: location.href }
+      );
+      label.textContent = chrome.i18n.getMessage(
+        result?.accepted ? "overlaySent" : "overlayButton"
+      );
+    } catch {
+      label.textContent = chrome.i18n.getMessage("overlayButton");
+    }
     setTimeout(() => {
       label.textContent = chrome.i18n.getMessage("overlayButton");
       hide();

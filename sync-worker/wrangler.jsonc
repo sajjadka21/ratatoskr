@@ -1,0 +1,18 @@
+{
+	"name": "ratatoskr-sync",
+	"main": "src/index.mjs",
+	"compatibility_date": "2026-10-01",
+	"observability": {
+		"enabled": false
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "ratatoskr-sync",
+			"database_id": "1aee1922-01fa-49d6-b04f-cf6bc94ef20d"
+		}
+	],
+	"vars": {
+		"ALLOWED_ORIGINS": "https://ratatoskr.hivenest.ir"
+	}
+}

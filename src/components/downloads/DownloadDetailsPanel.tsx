@@ -216,6 +216,8 @@ export function DownloadDetailsPanel({
             {noticeDetail(current.errorCode, current.errorMessage) ? (
               <small dir="ltr">{noticeDetail(current.errorCode, current.errorMessage)}</small>
             ) : null}
+          </div>
+        ) : null}
 
         <div className="details__actions">
           {availableActions(current).map((action) => {
@@ -245,9 +247,6 @@ export function DownloadDetailsPanel({
             {t("action.refreshSource")}
           </button>
         </div>
-
-          </div>
-        ) : null}
 
         {ruleExplanation ? (
           <section className="details__section">

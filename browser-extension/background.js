@@ -196,6 +196,8 @@ chrome.downloads.onCreated.addListener(async (download) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  // Only this extension's own pages and content scripts may message the worker.
+  if (sender.id !== chrome.runtime.id) return false;
   if (message?.type === "status") {
     handoff({ type: "ping" }).then(reply);
     return true;

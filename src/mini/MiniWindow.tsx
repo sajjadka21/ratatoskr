@@ -264,7 +264,12 @@ function AddView({ onStarted }: { onStarted: (id: string) => void }) {
         return;
       }
       for (const task of created) {
-        await invoke("start_download", { id: task.id }).catch(() => {});
+        try {
+          await invoke("start_download", { id: task.id });
+        } catch (reason) {
+          console.error("Could not start download:", reason);
+          setError(String(reason));
+        }
       }
       if (created.length === 1) {
         onStarted(created[0].id);

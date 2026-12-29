@@ -37,6 +37,15 @@ export function UpdatePrompt() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!offer || installing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOffer(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [offer, installing]);
+
   if (!offer) return null;
 
   const install = () => {
@@ -53,8 +62,8 @@ export function UpdatePrompt() {
   };
 
   return (
-    <div className="update-prompt" role="dialog" aria-label={t("update.title")}>
-      <Download size={18} />
+    <div className="update-prompt" role="dialog" aria-modal="false" aria-label={t("update.title")}>
+      <Download size={18} aria-hidden="true" />
       <div className="update-prompt__text">
         <strong>{t("update.available", { version: offer.version })}</strong>
         {offer.notes ? <p>{offer.notes.slice(0, 280)}</p> : null}
@@ -70,7 +79,7 @@ export function UpdatePrompt() {
         ) : (
           <span>{t(offer.manual ? "update.manualHint" : "update.consent")}</span>
         )}
-        {error ? <span className="update-prompt__error">{error}</span> : null}
+        {error ? <span className="update-prompt__error" role="alert">{error}</span> : null}
       </div>
       {installing ? null : (
         <div className="update-prompt__actions">

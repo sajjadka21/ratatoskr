@@ -25,10 +25,6 @@ dist-ssr
 
 /target/
 
-node_modules/
-dist/
-/target/
-
 # The update signing key. Never commit it; keep a backup somewhere safe.
 /.signing/
 
@@ -39,14 +35,18 @@ dist/
 /src-tauri/extras-linux/deno
 /src-tauri/extras-linux/DENO-LICENSE.txt
 
+# Android generated files and local SDK paths
+/android/**/build/
+/android/app-build-local/
+/android/.gradle/
+/android/local.properties
+
+# Local git backup bundles
+*.bundle
+
 __pycache__/
 .pytest_cache/
 *.pyc
-
-# Android generated files and local SDK paths
-/android/**/build/
-/android/.gradle/
-/android/local.properties
 .test-tmp/
 
 # Signing material must never be committed
@@ -54,3 +54,9 @@ __pycache__/
 *.keystore
 ANDROID_KEYSTORE_BASE64.txt
 RatatoskrSecrets/
+
+# Telegram bot deployment secrets and persistent local data
+/telegram-bot/.env
+/telegram-bot/.env.*
+!/telegram-bot/.env.example
+/telegram-bot/data/

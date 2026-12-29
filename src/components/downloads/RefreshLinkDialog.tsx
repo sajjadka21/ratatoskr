@@ -50,11 +50,18 @@ export function RefreshLinkDialog({ item, onCancel, onSubmit }: RefreshLinkDialo
     }
   }
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) onCancel();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [saving, onCancel]);
+
   return (
     <div
       className="refresh-dialog__backdrop"
       onMouseDown={(event) => event.target === event.currentTarget && !saving && onCancel()}
-      onKeyDown={(event) => event.key === "Escape" && !saving && onCancel()}
     >
       <form
         className="refresh-dialog"
@@ -89,7 +96,7 @@ export function RefreshLinkDialog({ item, onCancel, onSubmit }: RefreshLinkDialo
           }}
           disabled={saving}
         />
-        {error ? <div className="refresh-dialog__error">{error}</div> : null}
+        {error ? <div className="refresh-dialog__error" role="alert">{error}</div> : null}
         <footer>
           <button type="button" className="refresh-dialog__secondary" onClick={onCancel} disabled={saving}>
             {t("add.cancel")}

@@ -775,7 +775,7 @@ function App({ preferences, onPreferencesChange }: AppProps) {
           await invoke<DownloadListItem>("pause_download", { id: item.id });
           break;
         case "cancel":
-          upsertDownloads([await invoke<DownloadListItem>("cancel_download", { id: item.id })]);
+          await applyCommandResult(item.id, invoke<DownloadListItem>("cancel_download", { id: item.id }));
           break;
       }
     } catch (reason) {
@@ -1033,13 +1033,16 @@ function App({ preferences, onPreferencesChange }: AppProps) {
     return () => { current = false; };
   }, []);
 
+  const createDownloadTasksRef = useRef(createDownloadTasks);
+  createDownloadTasksRef.current = createDownloadTasks;
+
   useEffect(() => {
     if (!ctrlVAutoAdd) return;
     const handlePasteShortcut = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "v" || isTypingTarget(event.target) || modalOpen || welcomeOpen || creatingTasks) return;
       event.preventDefault();
       void invoke<string[]>("read_clipboard_links").then((links) => {
-        if (links.length) return createDownloadTasks({ kind: "start-now" }, links.join("\n"));
+        if (links.length) return createDownloadTasksRef.current({ kind: "start-now" }, links.join("\n"));
         notify("info", t("toast.noLinks"));
       }).catch((reason) => notify("error", String(reason)));
     };
@@ -1459,7 +1462,10 @@ function App({ preferences, onPreferencesChange }: AppProps) {
                 onPauseAll={() => void pauseAll()}
                 onResumeAll={() => void resumeAll()}
                 traffic={traffic}
-                onOpenTraffic={() => setPage("settings")}
+                onOpenTraffic={() => {
+                  setSettingsInitialGroup("network");
+                  setPage("settings");
+                }}
                 afterAll={afterAll}
                 onSetAfterAll={(action) =>
                   void invoke<string>("set_after_all", { action })

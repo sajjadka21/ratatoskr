@@ -319,7 +319,7 @@
   --tone: var(--text-muted);
 
   position: relative;
-  padding: 4px 14px 4px 0;
+  padding-block: 4px;
   padding-inline: 14px 0;
   display: flex;
   gap: 10px;

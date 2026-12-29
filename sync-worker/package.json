@@ -1,0 +1,12 @@
+{
+  "name": "ratatoskr-sync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/sync.test.mjs",
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "db:migrate": "npx wrangler d1 execute ratatoskr-sync --remote --file=schema.sql"
+  }
+}

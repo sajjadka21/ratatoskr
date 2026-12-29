@@ -61,6 +61,7 @@ function Root() {
 
   const change = useCallback(async (next: UiPreferences) => {
     const revision = ++preferenceRevision.current;
+    const previous = preferences;
     applyToDocument(next);
     setPreferences(next);
     try {
@@ -68,8 +69,12 @@ function Root() {
       if (revision === preferenceRevision.current) setPreferences(saved);
     } catch (reason) {
       console.error("Could not save preferences:", reason);
+      if (revision === preferenceRevision.current && previous) {
+        applyToDocument(previous);
+        setPreferences(previous);
+      }
     }
-  }, []);
+  }, [preferences]);
 
   // Nothing is shown until the language is known, so the window never
   // flashes in the wrong language or direction.

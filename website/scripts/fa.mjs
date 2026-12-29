@@ -82,6 +82,7 @@ export default {
   "Bring links from your browser": "لینک‌ها را از مرورگرت بیاور",
   "Your files. Your device.": "فایل‌های تو؛ دستگاه تو.",
   "Explore the source on GitHub": "دیدن کد در GitHub",
+  "iPhone / Web app (PWA)": "اپ آیفون / وب‌اپ (PWA)",
   "A few thoughtful details": "جزئیاتی برای راحتی بیشتر",
   "Set it up.<br>Make it yours.": "تنظیمش کن.<br>به سلیقهٔ خودت.",
   "Choose your next companion.": "همراه بعدی‌ات را انتخاب کن.",

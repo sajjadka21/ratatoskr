@@ -84,15 +84,6 @@
 }
 
 .download-context-menu__danger:hover:not(:disabled) {
-  color: #ffabab !important;
-  background: color-mix(in srgb, var(--danger) 9%, transparent) !important;
-}
-
-.download-context-menu__danger {
-  color: var(--danger-text) !important;
-}
-
-.download-context-menu__danger:hover:not(:disabled) {
   color: var(--danger-text) !important;
   background: color-mix(in srgb, var(--danger) 9%, transparent) !important;
 }

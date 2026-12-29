@@ -426,8 +426,9 @@ impl YtDlp {
         let mut stderr = child.stderr.take();
         let errors = tokio::spawn(async move {
             let mut bytes = Vec::new();
-            if let Some(stderr) = stderr.as_mut() {
-                let _ = stderr.read_to_end(&mut bytes).await;
+            if let Some(stderr) = stderr.take() {
+                const MAX_STDERR_BYTES: u64 = 64 * 1024;
+                let _ = stderr.take(MAX_STDERR_BYTES).read_to_end(&mut bytes).await;
             }
             String::from_utf8_lossy(&bytes).into_owned()
         });
@@ -474,10 +475,16 @@ impl YtDlp {
         } else {
             request.work_dir.join(file)
         };
-        if !file.starts_with(request.work_dir) || !file.is_file() {
+        let (Ok(work_root), Ok(resolved)) = (
+            std::fs::canonicalize(request.work_dir),
+            std::fs::canonicalize(&file),
+        ) else {
+            return Err(YtDlpError::NoFile);
+        };
+        if !resolved.starts_with(&work_root) || !resolved.is_file() {
             return Err(YtDlpError::NoFile);
         }
-        Ok(file)
+        Ok(resolved)
     }
 
     /// What a link holds, without downloading it: a video's title and the
@@ -522,15 +529,17 @@ impl YtDlp {
         let mut stderr = child.stderr.take();
         let output = tokio::spawn(async move {
             let mut bytes = Vec::new();
-            if let Some(stdout) = stdout.as_mut() {
-                let _ = stdout.read_to_end(&mut bytes).await;
+            if let Some(stdout) = stdout.take() {
+                const MAX_PROBE_BYTES: u64 = 16 * 1024 * 1024;
+                let _ = stdout.take(MAX_PROBE_BYTES).read_to_end(&mut bytes).await;
             }
             bytes
         });
         let errors = tokio::spawn(async move {
             let mut bytes = Vec::new();
-            if let Some(stderr) = stderr.as_mut() {
-                let _ = stderr.read_to_end(&mut bytes).await;
+            if let Some(stderr) = stderr.take() {
+                const MAX_STDERR_BYTES: u64 = 64 * 1024;
+                let _ = stderr.take(MAX_STDERR_BYTES).read_to_end(&mut bytes).await;
             }
             String::from_utf8_lossy(&bytes).into_owned()
         });
@@ -955,20 +964,45 @@ pub async fn install_latest(
 
 /// Puts a program in place without ever leaving a half-written one.
 pub async fn write_program(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use tokio::io::AsyncWriteExt;
     if let Some(parent) = target.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
     let mut partial = target.as_os_str().to_owned();
     partial.push(".partial");
     let partial = PathBuf::from(partial);
-    tokio::fs::write(&partial, bytes).await?;
+    let mut file = tokio::fs::File::create(&partial).await?;
+    file.write_all(bytes).await?;
+    file.sync_all().await?;
+    drop(file);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         tokio::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o755)).await?;
     }
-    let _ = tokio::fs::remove_file(target).await;
-    tokio::fs::rename(&partial, target).await
+    let mut backup = target.as_os_str().to_owned();
+    backup.push(".old");
+    let backup = PathBuf::from(backup);
+    let had_target = target.exists();
+    if had_target {
+        let _ = tokio::fs::remove_file(&backup).await;
+        tokio::fs::rename(target, &backup).await?;
+    }
+    match tokio::fs::rename(&partial, target).await {
+        Ok(()) => {
+            if had_target {
+                let _ = tokio::fs::remove_file(&backup).await;
+            }
+            Ok(())
+        }
+        Err(error) => {
+            if had_target {
+                let _ = tokio::fs::rename(&backup, target).await;
+            }
+            let _ = tokio::fs::remove_file(&partial).await;
+            Err(error)
+        }
+    }
 }
 
 fn parse_line(line: &str) -> Option<Line> {

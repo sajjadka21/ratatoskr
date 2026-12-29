@@ -6,7 +6,11 @@ const MAX_IMAGE_PIXELS = 20_000_000;
 async function convertAndPrepare(sourceUrl, formatName) {
   const format = FORMATS[formatName];
   if (!format) throw new Error("unsupported output format");
-  const response = await fetch(sourceUrl, { credentials: "include", cache: "no-store" });
+  const parsed = new URL(sourceUrl);
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("unsupported image URL protocol");
+  }
+  const response = await fetch(parsed.href, { credentials: "include", cache: "no-store" });
   if (!response.ok) throw new Error(`image request failed (${response.status})`);
   const declaredSize = Number(response.headers.get("content-length") || 0);
   if (declaredSize > MAX_IMAGE_BYTES) throw new Error("image is too large to convert safely");
@@ -33,7 +37,8 @@ async function convertAndPrepare(sourceUrl, formatName) {
   }
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id) return false;
   if (message?.type === "release-image-object-url") {
     URL.revokeObjectURL(message.objectUrl);
     return false;

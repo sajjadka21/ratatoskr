@@ -90,12 +90,12 @@
   background:
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--info) 8%, transparent),
-      color-mix(in srgb, var(--info) 2.5%, transparent)
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      color-mix(in srgb, var(--accent) 2.5%, transparent)
     ),
     var(--bg-app);
 
-  border-color: color-mix(in srgb, var(--info) 50%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
 .settings-page__option-icon {
@@ -170,9 +170,9 @@
   padding: 10px 11px;
 
   color: var(--text-muted);
-  background: color-mix(in srgb, var(--info) 3.5%, transparent);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
 
-  border: 1px solid color-mix(in srgb, var(--info) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
   border-radius: 8px;
 
   font-size: 10.5px;
@@ -518,9 +518,9 @@
   inset-inline-start: 3px;
   width: 16px;
   height: 16px;
-  background: #fff;
+  background: var(--text-primary);
   border-radius: 50%;
-  transition: transform 120ms ease;
+  transition: transform 120ms ease, background 120ms ease;
 }
 
 .settings-page__switch input:checked + span {
@@ -528,6 +528,7 @@
 }
 
 .settings-page__switch input:checked + span::after {
+  background: var(--accent-ink);
   transform: translateX(16px);
 }
 

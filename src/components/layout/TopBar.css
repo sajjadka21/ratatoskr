@@ -95,7 +95,7 @@
 .quick-queue { position: relative; flex-shrink: 0; }
 .quick-queue summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 9px; background: var(--accent-soft); color: var(--accent-text); font-size: 13px; }
 .quick-queue summary::-webkit-details-marker { display: none; }
-.quick-queue__panel { position: absolute; z-index: 50; inset-inline-end: 0; top: 44px; width: 240px; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-surface); box-shadow: 0 12px 36px #0005; }
+.quick-queue__panel { position: absolute; z-index: 50; inset-inline-end: 0; top: 44px; width: 240px; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-surface); box-shadow: var(--shadow-popover); }
 .quick-queue__panel select { width: 100%; max-width: none; }
 .quick-queue__panel button { width: 100%; justify-content: flex-start; padding: 0 12px !important; }
 .quick-queue__panel button span { display: inline !important; }

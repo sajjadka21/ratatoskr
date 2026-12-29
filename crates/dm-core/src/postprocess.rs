@@ -202,6 +202,10 @@ pub fn extract_zip(archive: &Path) -> Result<ExtractReport, ExtractError> {
 
     let folder = unique_folder(archive)?;
     std::fs::create_dir_all(&folder)?;
+    let cleanup = ExtractCleanup {
+        folder: &folder,
+        armed: true,
+    };
     let mut report = ExtractReport {
         folder: folder.clone(),
         files: 0,
@@ -234,13 +238,32 @@ pub fn extract_zip(archive: &Path) -> Result<ExtractReport, ExtractError> {
         let copied = io::copy(&mut (&mut entry).take(remaining + 1), &mut output)?;
         if copied > remaining {
             drop(output);
-            let _ = std::fs::remove_file(&target);
             return Err(ExtractError::TooLarge);
         }
         report.bytes += copied;
         report.files += 1;
     }
+    cleanup.disarm();
     Ok(report)
+}
+
+struct ExtractCleanup<'a> {
+    folder: &'a Path,
+    armed: bool,
+}
+
+impl ExtractCleanup<'_> {
+    fn disarm(mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for ExtractCleanup<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = std::fs::remove_dir_all(self.folder);
+        }
+    }
 }
 
 /// `archive.zip` → `archive`, or `archive (2)` when that exists.

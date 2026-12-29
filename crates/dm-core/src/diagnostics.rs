@@ -179,11 +179,23 @@ fn find_link(text: &str) -> Option<usize> {
 
 /// Replaces the user's home folder at the start of `path` with `~`.
 pub fn hide_home(path: &str, home: Option<&str>) -> String {
-    match home.filter(|home| !home.is_empty()) {
-        Some(home) if path.to_lowercase().starts_with(&home.to_lowercase()) => {
-            format!("~{}", &path[home.len()..])
+    let Some(home) = home.filter(|home| !home.is_empty()) else {
+        return path.to_owned();
+    };
+    let mut path_chars = path.char_indices();
+    let mut home_chars = home.chars();
+    let mut end = 0;
+    loop {
+        match (home_chars.next(), path_chars.next()) {
+            (None, _) => return format!("~{}", &path[end..]),
+            (Some(_), None) => return path.to_owned(),
+            (Some(hc), Some((idx, pc))) => {
+                if !hc.to_lowercase().eq(pc.to_lowercase()) {
+                    return path.to_owned();
+                }
+                end = idx + pc.len_utf8();
+            }
         }
-        _ => path.to_owned(),
     }
 }
 

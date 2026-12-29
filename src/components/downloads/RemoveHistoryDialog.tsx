@@ -135,7 +135,7 @@ export function RemoveHistoryDialog({
         <div className="remove-history-dialog__body">
           <div className="remove-history-dialog__file">
             <span>{hasFile ? t("remove.download") : t("remove.task")}</span>
-            <strong title={name} className={many ? undefined : "ltr"}>
+            <strong title={name} dir={many ? undefined : "auto"}>
               {name}
             </strong>
           </div>
@@ -177,7 +177,7 @@ export function RemoveHistoryDialog({
           </div>
 
           {error ? (
-            <div className="remove-history-dialog__error">
+            <div className="remove-history-dialog__error" role="alert">
               {error}
             </div>
           ) : null}

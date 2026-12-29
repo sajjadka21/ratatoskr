@@ -9,6 +9,9 @@ on:
     paths: ["android/**", ".github/workflows/android-ui.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: android-ui-${{ github.ref }}
   cancel-in-progress: true

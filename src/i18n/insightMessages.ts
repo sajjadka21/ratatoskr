@@ -35,6 +35,9 @@ export const insightEn = {
   "stats.kind.disk": "Disk images",
   "stats.kind.other": "Other",
   "stats.nothing": "No finished files in this period.",
+  "stats.loading": "Loading statistics…",
+  "stats.loadFailed": "Could not load statistics: {reason}",
+  "stats.retry": "Try again",
 
   "backup.title": "Backup and export",
   "backup.hint": "A backup includes download links, file paths, history, queues, categories, rules and settings. It is not encrypted: keep it private. Browser passwords and login sessions are not included.",
@@ -129,6 +132,9 @@ export const insightFa: Record<InsightMessageKey, string> = {
   "stats.kind.disk": "ایمیج دیسک",
   "stats.kind.other": "سایر",
   "stats.nothing": "در این بازه فایلی تمام نشده است.",
+  "stats.loading": "در حال بارگذاری آمار…",
+  "stats.loadFailed": "آمار بارگذاری نشد: {reason}",
+  "stats.retry": "تلاش دوباره",
 
   "backup.title": "پشتیبان و خروجی",
   "backup.hint": "پشتیبان شامل لینک دانلودها، مسیر فایل‌ها، تاریخچه، صف‌ها، دسته‌ها، قانون‌ها و تنظیمات است. فایل رمزگذاری نمی‌شود؛ آن را خصوصی نگه دار. رمز عبور و نشست ورود مرورگر در آن نیست.",

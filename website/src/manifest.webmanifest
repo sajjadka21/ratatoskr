@@ -1,0 +1,26 @@
+{
+  "name": "Ratatoskr",
+  "short_name": "Ratatoskr",
+  "description": "Local-first link inbox and download companion for iPhone and web (PWA).",
+  "start_url": "/app.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#151210",
+  "theme_color": "#151210",
+  "lang": "fa",
+  "dir": "auto",
+  "icons": [
+    {
+      "src": "/assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -192,16 +192,33 @@ pub fn apply_pending_restore(database: &Path) -> Result<Option<RestoreOutcome>> 
         .unwrap_or_else(|| "downloads".to_owned());
     let kept = database.with_file_name(format!("{stem}.before-restore-{stamp}.db"));
 
-    if database.exists() {
+    let mut moved_companions: Vec<&str> = Vec::new();
+    let moved_db = database.exists();
+    if moved_db {
         fs::rename(database, &kept).map_err(StorageError::File)?;
         for suffix in ["-wal", "-shm"] {
             let companion = sibling(database, suffix);
             if companion.exists() {
-                fs::rename(&companion, sibling(&kept, suffix)).map_err(StorageError::File)?;
+                if let Err(error) = fs::rename(&companion, sibling(&kept, suffix)) {
+                    for moved in moved_companions.into_iter().rev() {
+                        let _ = fs::rename(sibling(&kept, moved), sibling(database, moved));
+                    }
+                    let _ = fs::rename(&kept, database);
+                    return Err(StorageError::File(error));
+                }
+                moved_companions.push(suffix);
             }
         }
     }
-    fs::rename(&pending, database).map_err(StorageError::File)?;
+    if let Err(error) = fs::rename(&pending, database) {
+        if moved_db {
+            for moved in moved_companions.into_iter().rev() {
+                let _ = fs::rename(sibling(&kept, moved), sibling(database, moved));
+            }
+            let _ = fs::rename(&kept, database);
+        }
+        return Err(StorageError::File(error));
+    }
     Ok(Some(RestoreOutcome::Restored { kept_copy: kept }))
 }
 

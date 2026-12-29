@@ -55,6 +55,10 @@ export function updateReleaseLinks(html, releases, language) {
     dateStyle: 'medium', timeZone: fa ? 'Asia/Tehran' : 'UTC',
   }).format(new Date(windows.published_at));
 
+  const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+
   html = html.replace(/href="https:\/\/github\.com\/sajjadka21\/ratatoskr\/releases\/download\/[^/]+\/([^"]+)"/g,
     (match, name) => {
       const currentWindowsName = name
@@ -65,25 +69,25 @@ export function updateReleaseLinks(html, releases, language) {
         .replace(/^Ratatoskr-\d+\.\d+\.\d+-1\.x86_64\.rpm$/, `Ratatoskr-${linuxVersion}-1.x86_64.rpm`)
         .replace(/^Ratatoskr-\d+\.\d+\.\d+-linux-x86_64\.tar\.gz$/, `Ratatoskr-${linuxVersion}-linux-x86_64.tar.gz`) : name;
       const url = windowsAssets.get(currentWindowsName) || linuxAssets.get(currentLinuxName) || androidAssets.get(name);
-      return url ? `href="${url}"` : match;
+      return url ? `href="${escapeHtml(url)}"` : match;
     });
   html = html.replace(/(<span id="hero-status">)[\s\S]*?(<\/span>)/,
-    `$1${fa ? `نسخهٔ ${windowsVersion} منتشر شد · اندروید ${androidVersion}` : `Version ${windowsVersion} is available · Android ${androidVersion}`}$2`);
+    `$1${escapeHtml(fa ? `نسخهٔ ${windowsVersion} منتشر شد · اندروید ${androidVersion}` : `Version ${windowsVersion} is available · Android ${androidVersion}`)}$2`);
   html = html.replace(/(<p class="release-state" id="release-state"><span><\/span>)[\s\S]*?(<\/p>)/,
-    `$1${fa ? `نسخهٔ منتشرشده · ${windowsVersion}` : `Published release · ${windowsVersion}`}$2`);
+    `$1${escapeHtml(fa ? `نسخهٔ منتشرشده · ${windowsVersion}` : `Published release · ${windowsVersion}`)}$2`);
   html = html.replace(/(<h2 id="download-title">)[\s\S]*?(<\/h2>)/,
-    `$1${fa ? `دریافت راتاتوسک ${windowsVersion}` : `Get Ratatoskr ${windowsVersion}`}$2`);
+    `$1${escapeHtml(fa ? `دریافت راتاتوسک ${windowsVersion}` : `Get Ratatoskr ${windowsVersion}`)}$2`);
   html = html.replace(/(<p id="release-date">)[\s\S]*?(<\/p>)/,
-    `$1${fa ? 'تاریخ انتشار: ' : 'Released: '}${publishedDate}$2`);
-  html = html.replace(/(<a id="release-notes" href=")[^"]+/, `$1${windows.html_url}`);
+    `$1${escapeHtml(`${fa ? 'تاریخ انتشار: ' : 'Released: '}${publishedDate}`)}$2`);
+  html = html.replace(/(<a id="release-notes" href=")[^"]+/, `$1${escapeHtml(windows.html_url)}`);
   // Each button ends with the version of the file it links to.
   for (const [platform, version] of [['windows', windowsVersion], ['linux', linuxVersion], ['android', androidVersion]]) {
     if (!version) continue;
     html = html.replace(new RegExp(`<article data-platform="${platform}">[\\s\\S]*?</article>`), article =>
-      article.replace(/ · \d+\.\d+\.\d+(?=<\/a>)/g, ` · ${version}`));
+      article.replace(/ · \d+\.\d+\.\d+(?=<\/a>)/g, ` · ${escapeHtml(version)}`));
   }
   const checksum = (id, url, label) => {
-    html = html.replace(new RegExp(`<a id="${id}" href="[^"]*"([^>]*)>[^<]*</a>`), `<a id="${id}" href="${url}"$1>${label}</a>`);
+    html = html.replace(new RegExp(`<a id="${id}" href="[^"]*"([^>]*)>[^<]*</a>`), `<a id="${id}" href="${escapeHtml(url)}"$1>${escapeHtml(label)}</a>`);
   };
   const sharedDesktop = linux && linux.tag_name === windows.tag_name;
   checksum('checksums-desktop', windowsAssets.get('SHA256SUMS.txt'), sharedDesktop

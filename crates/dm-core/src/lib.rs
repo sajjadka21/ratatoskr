@@ -25,6 +25,7 @@ pub mod session;
 pub mod sitegrab;
 pub mod slot;
 pub mod stats;
+pub mod sync;
 #[cfg(test)]
 pub mod testing;
 pub mod throughput;

@@ -36,9 +36,36 @@ export function DropBox() {
       .join("\n");
   }
 
+  useEffect(() => {
+    if (!menu) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenu(false);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest(".drop-box__menu")) {
+        setMenu(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [menu]);
+
   return (
     <div
       className={`drop-box ${over ? "drop-box--over" : ""} ${flash ? `drop-box--${flash}` : ""}`}
+      role="button"
+      tabIndex={0}
+      aria-label={t("drop.hint")}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          void invoke("show_main_window").catch(() => {});
+        }
+      }}
       onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = "copy";

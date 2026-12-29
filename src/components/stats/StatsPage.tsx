@@ -17,16 +17,23 @@ export function StatsPage({ onError }: { onError: (message: string) => void }) {
   const [days, setDays] = useState<(typeof PERIODS)[number]>(30);
   const [stats, setStats] = useState<DownloadStats | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
     invoke<DownloadStats>("get_download_stats", { days })
       .then((found) => {
         if (!cancelled) setStats(found);
       })
       .catch((reason: unknown) => {
-        if (!cancelled) onError(String(reason));
+        if (!cancelled) {
+          const message = String(reason);
+          setError(message);
+          onError(message);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -34,12 +41,29 @@ export function StatsPage({ onError }: { onError: (message: string) => void }) {
     return () => {
       cancelled = true;
     };
-  }, [days, onError]);
+  }, [days, attempt, onError]);
 
   const kinds = useMemo(() => kindTotals(stats?.extensions ?? []), [stats]);
 
   if (!stats) {
-    return <section className="stats-page stats-page--loading" aria-busy="true" />;
+    if (error) {
+      return (
+        <section className="stats-page stats-page--state" role="alert">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <p>{t("stats.loadFailed", { reason: error })}</p>
+          <button type="button" className="stats-page__retry" onClick={() => setAttempt((count) => count + 1)}>
+            <RotateCw size={14} aria-hidden="true" />
+            {t("stats.retry")}
+          </button>
+        </section>
+      );
+    }
+    return (
+      <section className="stats-page stats-page--state" aria-busy="true">
+        <RotateCw size={16} className="stats-page__spinner" aria-hidden="true" />
+        <p>{t("stats.loading")}</p>
+      </section>
+    );
   }
 
   const periodBytes = stats.periodDomesticBytes + stats.periodInternationalBytes;

@@ -92,6 +92,18 @@ export const insightEn = {
   "diag.copied": "Copied.",
   "diag.save": "Save…",
   "diag.saved": "The report was saved.",
+
+  "sync.title": "Multi-device sync (optional)",
+  "sync.hint": "Only safe http/https links are synced. No files, cookies, or passwords ever leave this device, and the session token stays in memory only.",
+  "sync.server": "Sync server URL",
+  "sync.email": "Email",
+  "sync.password": "Password (at least 10 characters)",
+  "sync.login": "Log in",
+  "sync.register": "Create account",
+  "sync.logout": "Log out",
+  "sync.now": "Sync now",
+  "sync.connectedNotice": "Signed in for this session.",
+  "sync.done": "Synced: {pushed} pushed, {pulled} pulled.",
 };
 
 export type InsightMessageKey = keyof typeof insightEn;
@@ -189,4 +201,16 @@ export const insightFa: Record<InsightMessageKey, string> = {
   "diag.copied": "کپی شد.",
   "diag.save": "ذخیره…",
   "diag.saved": "گزارش ذخیره شد.",
+
+  "sync.title": "همگام‌سازی چنددستگاهی (اختیاری)",
+  "sync.hint": "فقط لینک‌های امن http/https همگام‌سازی می‌شوند. هیچ فایل، کوکی یا رمزی از دستگاه خارج نمی‌شود و توکن نشست فقط در حافظه می‌ماند.",
+  "sync.server": "آدرس سرور سینک",
+  "sync.email": "ایمیل",
+  "sync.password": "رمز عبور (حداقل ۱۰ کاراکتر)",
+  "sync.login": "ورود",
+  "sync.register": "ساخت حساب",
+  "sync.logout": "خروج",
+  "sync.now": "همگام‌سازی الان",
+  "sync.connectedNotice": "ورود با موفقیت انجام شد.",
+  "sync.done": "همگام‌سازی انجام شد: {pushed} ارسال، {pulled} دریافت.",
 };

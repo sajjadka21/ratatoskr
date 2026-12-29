@@ -16,9 +16,12 @@ mod image_conversion;
 mod mini;
 mod plugin_store;
 mod portable;
+mod sync_commands;
 mod tools;
 mod tray;
 mod updates;
+
+use sync_commands::{sync_login, sync_logout, sync_now, sync_register, sync_status};
 
 use automation::Automation;
 use dm_ipc::UiPreferencesResponse;
@@ -3506,6 +3509,7 @@ pub fn run() {
                 restore_outcome: Mutex::new(restore_outcome),
                 plugin_dir: plugin_store::folder(&app_data_dir),
             });
+            app.manage(sync_commands::SyncState::default());
             apply_plugins(&app.state::<AppState>());
 
             // A missing notification area (some Linux desktops) must not stop
@@ -3789,7 +3793,12 @@ pub fn run() {
             set_ui_preferences,
             set_tray_status,
             classify_media_source,
-            parse_hls_manifest
+            parse_hls_manifest,
+            sync_status,
+            sync_register,
+            sync_login,
+            sync_logout,
+            sync_now
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ratatoskr");

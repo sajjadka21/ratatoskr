@@ -61,6 +61,7 @@ describe("settings navigation and search", () => {
         case "get_browser_connection": return { hostFound: true, registered: [], extensionFolder: "C:\\extension",
           chromiumExtensionId: "example", firefoxPackage: false };
         case "get_pending_restore": return null;
+        case "sync_status": return { connected: false, serverUrl: "https://ratatoskr-sync.sajjad-kazemi-edu.workers.dev", email: null, revision: 0 };
         case "get_intake_window": return "main";
         case "set_network_settings": return args?.settings;
         default:

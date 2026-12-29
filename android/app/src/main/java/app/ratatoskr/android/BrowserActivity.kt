@@ -281,6 +281,7 @@ class BrowserActivity : MobileActivity() {
             menu.add(Menu.NONE, MENU_HISTORY, Menu.NONE, R.string.browser_open_history)
             menu.add(Menu.NONE, MENU_COPY, Menu.NONE, R.string.copy_link)
             menu.add(Menu.NONE, MENU_SHARE, Menu.NONE, R.string.share_file)
+            menu.add(Menu.NONE, MENU_SYNC, Menu.NONE, "Sync")
             menu.add(Menu.NONE, MENU_CLEAR_HISTORY, Menu.NONE, R.string.browser_clear_history)
             setOnMenuItemClickListener { item ->
                 when (item.itemId) {
@@ -289,6 +290,7 @@ class BrowserActivity : MobileActivity() {
                     MENU_HISTORY -> showLibrary(false)
                     MENU_COPY -> copyCurrent()
                     MENU_SHARE -> shareCurrent()
+                    MENU_SYNC -> SyncDialog.show(this@BrowserActivity)
                     MENU_CLEAR_HISTORY -> confirmClearHistory()
                 }; true
             }
@@ -399,5 +401,6 @@ class BrowserActivity : MobileActivity() {
         private const val MENU_COPY = 4
         private const val MENU_SHARE = 5
         private const val MENU_CLEAR_HISTORY = 6
+        private const val MENU_SYNC = 7
     }
 }

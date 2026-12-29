@@ -42,6 +42,7 @@ import { BRAND_THEMES, BRAND_THEME_SWATCHES } from "../../types/download";
 import { SHOW_WELCOME_EVENT } from "../../utils/appEvents";
 import { checkOnce, fromLocalInput, toLocalInput } from "../../utils/scheduleTime";
 import { UpdateSection } from "./UpdateSection";
+import { SyncSection } from "./SyncSection";
 import { BrowserSection } from "./BrowserSection";
 import { PluginsSection } from "./PluginsSection";
 import { AfterDownloadSection } from "./AfterDownloadSection";
@@ -217,6 +218,12 @@ export function SettingsPage({
       group: "system",
       prefixes: ["plugins."],
       content: <PluginsSection onError={onError} />,
+    },
+    {
+      id: "section-sync",
+      group: "system",
+      prefixes: ["sync."],
+      content: <SyncSection onError={onError} />,
     },
     {
       id: "section-9",

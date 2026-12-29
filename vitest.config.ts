@@ -7,6 +7,7 @@ export default defineConfig({
       "**/dist/**",
       "target/**",
       "browser-extension/**",
+      "sync-worker/**",
       "scripts/**/*.node.mjs",
     ],
   },

@@ -87,7 +87,7 @@ dependencies {
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation(files(nativeAar).builtBy(prepareNative))
     implementation("io.github.junkfood02.youtubedl-android:common:0.18.1")
-    implementation("commons-io:commons-io:2.5")
+    implementation("commons-io:commons-io:2.18.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")

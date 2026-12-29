@@ -16,7 +16,7 @@ object SyncSessionVault {
     var current: SyncSession? = null
 }
 
-/** Simple dialog for optional safe metadata sync on Android. */
+/** Localized dialog for optional safe metadata sync on Android. */
 object SyncDialog {
     private const val DEFAULT_SERVER = "https://ratatoskr-sync.sajjad-kazemi-edu.workers.dev"
     private val worker = Executors.newSingleThreadExecutor()
@@ -34,15 +34,15 @@ object SyncDialog {
                 text = "${active.email}\n${active.serverUrl}\nrev: ${active.revision}"
             })
             AlertDialog.Builder(activity)
-                .setTitle("Sync")
+                .setTitle(R.string.sync_menu)
                 .setView(ScrollView(activity).apply { addView(box) })
                 .setNegativeButton(R.string.cancel, null)
-                .setNeutralButton("Log out") { _, _ ->
+                .setNeutralButton(R.string.sync_logout) { _, _ ->
                     val old = SyncSessionVault.current
                     SyncSessionVault.current = null
                     if (old != null) worker.execute { runCatching { SyncClient.logout(old) } }
                 }
-                .setPositiveButton("Sync now") { _, _ ->
+                .setPositiveButton(R.string.sync_now) { _, _ ->
                     worker.execute {
                         val result = runCatching {
                             val pulled = SyncClient.pullSince(active)
@@ -51,8 +51,8 @@ object SyncDialog {
                         }
                         activity.runOnUiThread {
                             val msg = result.fold(
-                                onSuccess = { "Synced $it link(s)" },
-                                onFailure = { "Sync failed: ${it.message}" },
+                                onSuccess = { activity.getString(R.string.sync_done, it) },
+                                onFailure = { activity.getString(R.string.sync_failed, it.message.orEmpty()) },
                             )
                             Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
                         }
@@ -68,11 +68,11 @@ object SyncDialog {
             inputType = InputType.TYPE_TEXT_VARIATION_URI
         }
         val emailInput = EditText(activity).apply {
-            hint = "Email"
+            hint = activity.getString(R.string.sync_email_hint)
             inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         }
         val passwordInput = EditText(activity).apply {
-            hint = "Password (min 10 chars)"
+            hint = activity.getString(R.string.sync_password_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         box.addView(serverInput)
@@ -92,21 +92,21 @@ object SyncDialog {
                 activity.runOnUiThread {
                     result.onSuccess { session ->
                         SyncSessionVault.current = session
-                        Toast.makeText(activity, "Signed in: ${session.email}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, activity.getString(R.string.sync_signed_in, session.email), Toast.LENGTH_SHORT).show()
                     }.onFailure { error ->
-                        Toast.makeText(activity, "Auth failed: ${error.message}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, activity.getString(R.string.sync_auth_failed, error.message.orEmpty()), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
         }
 
         AlertDialog.Builder(activity)
-            .setTitle("Sync (optional)")
-            .setMessage("Only safe http/https links are synced. No files, cookies, or passwords leave this device.")
+            .setTitle(R.string.sync_title)
+            .setMessage(R.string.sync_hint)
             .setView(ScrollView(activity).apply { addView(box) })
             .setNegativeButton(R.string.cancel, null)
-            .setNeutralButton("Create account") { _, _ -> runAuth(true) }
-            .setPositiveButton("Log in") { _, _ -> runAuth(false) }
+            .setNeutralButton(R.string.sync_register) { _, _ -> runAuth(true) }
+            .setPositiveButton(R.string.sync_login) { _, _ -> runAuth(false) }
             .show()
     }
 }

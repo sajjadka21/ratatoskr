@@ -281,7 +281,7 @@ class BrowserActivity : MobileActivity() {
             menu.add(Menu.NONE, MENU_HISTORY, Menu.NONE, R.string.browser_open_history)
             menu.add(Menu.NONE, MENU_COPY, Menu.NONE, R.string.copy_link)
             menu.add(Menu.NONE, MENU_SHARE, Menu.NONE, R.string.share_file)
-            menu.add(Menu.NONE, MENU_SYNC, Menu.NONE, "Sync")
+            menu.add(Menu.NONE, MENU_SYNC, Menu.NONE, R.string.sync_menu)
             menu.add(Menu.NONE, MENU_CLEAR_HISTORY, Menu.NONE, R.string.browser_clear_history)
             setOnMenuItemClickListener { item ->
                 when (item.itemId) {

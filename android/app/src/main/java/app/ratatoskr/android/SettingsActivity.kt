@@ -125,6 +125,7 @@ class SettingsActivity : MobileActivity() {
             engine = button(getString(R.string.update_engine)) { updateEngine(engine) }
             addView(engine)
             addView(button(getString(R.string.open_plugins)) { plugins() })
+            addView(button(getString(R.string.sync_title)) { SyncDialog.show(this@SettingsActivity) })
             addView(button(getString(R.string.share_info)) { shareInfo() })
             addView(button(getString(R.string.app_release)) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdate.RELEASES_PAGE))) })
         })

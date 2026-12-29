@@ -2,11 +2,11 @@
   "bundle": {
     "createUpdaterArtifacts": true,
     "resources": {
-      "../target/release/dm-native-host": "dm-native-host",
-      "../target/release/tosk": "tosk"
+      "bin-linux/dm-native-host": "dm-native-host",
+      "bin-linux/tosk": "tosk"
     }
   },
   "build": {
-    "beforeBuildCommand": "npm run build && cargo build --release -p dm-native-host -p dm-cli"
+    "beforeBuildCommand": "npm run build && cargo build --release -p dm-native-host -p dm-cli && mkdir -p src-tauri/bin-linux && cp -f target/release/dm-native-host target/release/tosk src-tauri/bin-linux/"
   }
 }

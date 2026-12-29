@@ -34,6 +34,7 @@ dist-ssr
 /src-tauri/extras-linux/yt-dlp
 /src-tauri/extras-linux/deno
 /src-tauri/extras-linux/DENO-LICENSE.txt
+/src-tauri/bin-linux/
 
 # Android generated files and local SDK paths
 /android/**/build/

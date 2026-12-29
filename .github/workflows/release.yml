@@ -185,6 +185,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-4.14.1-v1
       - name: Confirm configured Android signing identity
         env:
           EXPECTED_CERTIFICATE: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
@@ -211,7 +215,7 @@ jobs:
           for value in "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD"; do
             test -n "$value" || { echo "::error::All Android signing secrets are required"; exit 1; }
           done
-          gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+          gradle --no-daemon -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2 -Drobolectric.dependency.repo.id=central :app:testReleaseUnitTest :app:assembleRelease
       - name: Verify APK signature and identity
         env:
           EXPECTED_CERTIFICATE: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}

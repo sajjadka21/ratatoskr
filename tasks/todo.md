@@ -454,3 +454,178 @@
 - [x] Installer metadata and x64 release artifacts are produced.
 - [ ] Large-history/crash benchmarks and final installer security review are
   complete.
+
+---
+
+# Telegram Bot Tasks
+
+## Milestone 0: Foundation and membership gate
+
+### Task T0.1: Persistent bot records
+
+**Acceptance criteria:**
+
+- [x] SQLite schema and additive migrations persist users, jobs, ads, plan settings, payments, and entitlements.
+- [x] Repository tests prove records survive close/reopen and the initial migration is stable.
+- [x] Database location is configurable and mounted persistently in Docker.
+
+**Verification:** focused storage tests and a clean bot import/startup using a temporary database.
+
+**Dependencies:** None.
+
+### Task T0.2: Creator authorization and required channel
+
+**Acceptance criteria:**
+
+- [x] Creator IDs are parsed strictly and checked by a dedicated helper for the upcoming private panel.
+- [x] Non-members receive a join button and a recheck action before current protected bot features.
+- [x] Membership API errors do not grant access; channel verification runs before every current protected flow.
+
+**Verification:** handler tests for member, non-member, restricted, left, missing channel, and Telegram API failure cases.
+
+**Dependencies:** Task T0.1.
+
+### Task T0.3: Foundation checkpoint
+
+**Acceptance criteria:**
+
+- [x] Existing link and quality helpers still pass their tests.
+- [x] Migration, creator-ID, and channel-gate policy suites pass without a live token.
+
+**Dependencies:** Tasks T0.1-T0.2.
+
+## Milestone 1: Durable download flow
+
+### Task T1.1: Persisted intake and download jobs
+
+**Acceptance criteria:**
+
+- [ ] Link inspection and quality choices map to durable, expiring jobs with stable identifiers.
+- [ ] Repeated callbacks cannot create duplicate downloads.
+- [ ] Job state is safe to recover and inspect after bot restart.
+
+**Verification:** unit/integration tests for intake, expiration, callback replay, and reopen recovery.
+
+**Dependencies:** Milestone 0.
+
+### Task T1.2: Bounded downloader workers
+
+**Acceptance criteria:**
+
+- [ ] Downloads run outside Telegram update handlers with per-user and global concurrency limits.
+- [ ] Time, duration, output-size, and temporary-storage limits are enforced.
+- [ ] Each job has isolated temporary files which are cleaned after success, failure, timeout, or cancellation.
+
+**Verification:** controlled local fixtures and tests for limits, cancellation, cleanup, and worker failure.
+
+**Dependencies:** Task T1.1.
+
+### Task T1.3: Delivery and progress checkpoint
+
+**Acceptance criteria:**
+
+- [ ] User receives status/progress and the selected output in the originating chat.
+- [ ] Oversized files and extractor errors produce understandable localized messages.
+- [ ] Terminal state is persisted and no user remains stuck as busy.
+
+**Verification:** mocked Telegram delivery tests plus focused downloader tests.
+
+**Dependencies:** Task T1.2.
+
+## Milestone 2: Creator panel and ads
+
+### Task T2.1: Private creator panel
+
+**Acceptance criteria:**
+
+- [ ] Creator can open a private panel and view safe user, job, and ad summaries.
+- [ ] Non-creators cannot open or invoke panel actions, including forged callbacks.
+- [ ] Panel actions are localized and recover cleanly from stale or invalid callback state.
+
+**Verification:** handler authorization and callback tests.
+
+**Dependencies:** Milestone 1.
+
+### Task T2.2: Dynamic ad inventory
+
+**Acceptance criteria:**
+
+- [ ] Creator can add, edit, preview, reorder, enable/disable, and delete any number of ads without code changes.
+- [ ] Empty ad inventory is supported; only eligible free-plan users see enabled ads.
+- [ ] Text, buttons, and URLs are safely validated/escaped and delivery/click counts are recorded.
+
+**Verification:** CRUD tests at zero, one, and many entries; selection and premium-suppression tests.
+
+**Dependencies:** Task T2.1.
+
+### Task T2.3: Ads checkpoint
+
+**Acceptance criteria:**
+
+- [ ] Admin changes take effect immediately and survive restart.
+- [ ] Paid entitlement suppresses ads but never suppresses the required-channel gate.
+
+**Dependencies:** Task T2.2.
+
+## Milestone 3: Ad-free plan and card-transfer review
+
+### Task T3.1: Plan configuration and entitlements
+
+**Acceptance criteria:**
+
+- [ ] Creator can configure display price, currency, and plan duration.
+- [ ] Entitlements have explicit pending/active/expired/revoked states and are restored from persistent records.
+- [ ] Free-plan ads and channel requirements follow the saved entitlement state.
+
+**Verification:** time-bound entitlement and plan-configuration tests.
+
+**Dependencies:** Milestone 2.
+
+### Task T3.2: Receipt submission and manual verification
+
+**Acceptance criteria:**
+
+- [ ] Each request has a unique reference tied to the stable Telegram user ID; a receipt upload is required and the request remains pending.
+- [ ] Creator can review receipt, amount, payer's optional masked-card details, and actual bank statement before approving or rejecting.
+- [ ] A screenshot or uploaded receipt alone never activates the plan; transaction references cannot be reused.
+- [ ] Stale requests expire and receipt data is retained only for a bounded review period.
+
+**Verification:** tests for two users with the same plan price, fake/reused receipts, missing receipts, pending state, admin approval/rejection, expiry, and entitlement revocation.
+
+**Dependencies:** Task T3.1 and privately configured transfer details.
+
+### Task T3.3: Card-transfer checkpoint
+
+**Acceptance criteria:**
+
+- [ ] Only an authorized creator can activate an ad-free entitlement after verification.
+- [ ] Active users see no ads but remain subject to mandatory channel membership.
+- [ ] Plan amount, currency unit, and duration are creator-configured; recipient card details come from private server configuration, not source-code constants or plaintext database settings.
+
+**Dependencies:** Task T3.2.
+
+## Milestone 4: Server operations
+
+### Task T4.1: Safe deployment and recovery
+
+**Acceptance criteria:**
+
+- [ ] Docker uses persistent database storage, bounded writable temp storage, restart policy, and health checks.
+- [ ] Setup, update, rollback, backup, and restore steps are documented without embedding secrets.
+- [ ] Logs exclude bot tokens, cookies, signed source URLs, and payment secrets.
+
+**Verification:** container build and configuration checks; restore a database backup in a clean test volume.
+
+**Dependencies:** Milestones 0-3.
+
+### Task T4.2: Live rollout
+
+**Acceptance criteria:**
+
+- [ ] Deployment occurs only after secure server access and the real required-channel identifier are configured.
+- [ ] A real non-member/member flow and one small authorized download are verified.
+- [ ] The user receives admin instructions and operational limits.
+
+**Verification:** supervised smoke test on the configured server.
+
+**Dependencies:** Task T4.1 and secure server access.

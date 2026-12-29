@@ -1,12 +1,51 @@
 services:
+  bot-api:
+    build:
+      context: ./bot-api
+      args:
+        BOT_API_REF: ${BOT_API_REF:-master}
+    restart: unless-stopped
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:?Set TELEGRAM_API_ID in .env}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:?Set TELEGRAM_API_HASH in .env}
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid
+    volumes:
+      - bot-temp:/bot-temp:ro
+      - bot-api-data:/data
+    expose:
+      - "8081"
+    healthcheck:
+      test: ["CMD", "curl", "-sS", "--max-time", "3", "-o", "/dev/null", "http://127.0.0.1:8081/"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+
   bot:
     build: .
     restart: unless-stopped
     env_file: .env
+    depends_on:
+      bot-api:
+        condition: service_healthy
     # yt-dlp is updated often because sites change; rebuild now and then:
     #   docker compose build --pull --no-cache && docker compose up -d
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=64m,mode=1777,noexec,nosuid
+    volumes:
+      - bot-data:/data
+      # The API server reads local-mode upload paths from this shared volume.
+      - bot-temp:/bot-temp
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  bot-data:
+  bot-temp:
+  bot-api-data:

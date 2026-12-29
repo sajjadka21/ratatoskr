@@ -8,8 +8,11 @@ from core import (  # noqa: E402
     decode_choice,
     extract_url,
     human_size,
+    is_creator,
     is_public_http_url,
+    membership_allows,
     offered_heights,
+    parse_telegram_ids,
     parse_spotify_track,
     resolved_addresses_are_public,
     safe_filename,
@@ -47,6 +50,25 @@ def test_a_name_resolving_inside_the_network_is_refused():
     assert resolved_addresses_are_public(["93.184.216.34"])
     assert not resolved_addresses_are_public(["93.184.216.34", "10.1.2.3"])
     assert not resolved_addresses_are_public([])
+
+
+def test_creator_id_configuration_is_strict_and_deduplicated():
+    assert parse_telegram_ids("123, 456,123,0,-1,not-an-id") == {123, 456}
+    assert parse_telegram_ids(None) == set()
+    assert is_creator(123, {123})
+    assert not is_creator(None, {123})
+    assert not is_creator(456, {123})
+
+
+def test_membership_gate_allows_only_current_members():
+    assert membership_allows("creator")
+    assert membership_allows("administrator")
+    assert membership_allows("member")
+    assert membership_allows("restricted", is_member=True)
+    assert not membership_allows("restricted", is_member=False)
+    assert not membership_allows("left")
+    assert not membership_allows("kicked")
+    assert not membership_allows("unknown")
 
 
 def test_spotify_links_are_recognised():

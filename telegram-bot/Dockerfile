@@ -4,7 +4,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certi
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY core.py messages.py bot.py ./
-RUN useradd -m bot
+COPY core.py messages.py storage.py bot.py logout_for_local_api.py ./
+RUN useradd --uid 1000 --create-home bot && mkdir -p /data /bot-temp && chown -R bot:bot /data /bot-temp
+ENV TMPDIR=/bot-temp
 USER bot
 CMD ["python", "bot.py"]

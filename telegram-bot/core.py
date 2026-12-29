@@ -60,6 +60,45 @@ def resolved_addresses_are_public(addresses: list[str]) -> bool:
     return bool(addresses) and all(is_public_ip(a) for a in addresses)
 
 
+def parse_telegram_ids(value: str | None) -> set[int]:
+    """Parse a comma-separated list of positive Telegram user IDs."""
+    ids: set[int] = set()
+    for item in (value or "").split(","):
+        candidate = item.strip()
+        if candidate.isdecimal():
+            parsed = int(candidate)
+            if parsed > 0:
+                ids.add(parsed)
+    return ids
+
+
+def is_creator(user_id: int | None, creator_ids: set[int]) -> bool:
+    return user_id is not None and user_id in creator_ids
+
+
+def membership_allows(status: str, is_member: bool = False) -> bool:
+    """Return whether a Telegram chat-member state satisfies the join gate."""
+    normalized = (status or "").lower()
+    return normalized in {"creator", "administrator", "member"} or (
+        normalized == "restricted" and is_member
+    )
+
+
+async def channel_membership_state(bot, channel: str, user_id: int) -> str:
+    """Check membership; API failures are explicitly distinct and fail closed."""
+    if not channel:
+        return "not_configured"
+    try:
+        member = await bot.get_chat_member(chat_id=channel, user_id=user_id)
+    except Exception:
+        return "unavailable"
+    if membership_allows(
+        getattr(member, "status", ""), getattr(member, "is_member", False)
+    ):
+        return "member"
+    return "not_member"
+
+
 # --- Spotify -------------------------------------------------------------
 
 SPOTIFY_RE = re.compile(

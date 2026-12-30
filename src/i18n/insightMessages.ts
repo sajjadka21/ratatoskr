@@ -107,6 +107,13 @@ export const insightEn = {
   "sync.now": "Sync now",
   "sync.connectedNotice": "Signed in for this session.",
   "sync.done": "Synced: {pushed} pushed, {pulled} pulled.",
+
+  "handoff.close": "Close",
+  "handoff.title": "Send link to your phone",
+  "handoff.body": "Install Ratatoskr on Android, then open this code with your camera or QR scanner. Choose your download on your phone.",
+  "handoff.qrTitle": "Android download link",
+  "handoff.privacy": "No account or relay service. This code contains the link; share it only with someone you trust.",
+  "handoff.invalid": "This link cannot be shared as a QR. It may be too long, private, or contain credentials.",
 };
 
 export type InsightMessageKey = keyof typeof insightEn;
@@ -219,4 +226,11 @@ export const insightFa: Record<InsightMessageKey, string> = {
   "sync.now": "همگام‌سازی الان",
   "sync.connectedNotice": "ورود با موفقیت انجام شد.",
   "sync.done": "همگام‌سازی انجام شد: {pushed} ارسال، {pulled} دریافت.",
+
+  "handoff.close": "بستن",
+  "handoff.title": "ارسال لینک به گوشی",
+  "handoff.body": "راتاتوسک را روی اندروید نصب کن، سپس این کد را با دوربین یا اسکنر QR باز کن. انتخاب دانلود در گوشی انجام می‌شود.",
+  "handoff.qrTitle": "لینک دانلود برای اندروید",
+  "handoff.privacy": "بدون حساب و سرویس واسط. کد حاوی لینک است؛ فقط با فرد مورد اعتماد به اشتراک بگذار.",
+  "handoff.invalid": "این لینک برای QR مناسب نیست؛ ممکن است طولانی، خصوصی یا دارای اطلاعات ورود باشد.",
 };

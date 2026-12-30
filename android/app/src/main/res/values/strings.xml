@@ -336,4 +336,8 @@
     <string name="sync_auth_failed">خطا در ورود: %1$s</string>
     <string name="sync_done">همگام‌سازی انجام شد: %1$d لینک</string>
     <string name="sync_failed">خطا در همگام‌سازی: %1$s</string>
+    <string name="sync_server_recommended">سرور رسمی راتاتوسک (پیشنهادی)</string>
+    <string name="sync_server_custom">استفاده از سرور شخصی (Self-hosted)</string>
+    <string name="sync_server_url_hint">https://sync.example.com</string>
+    <string name="sync_create_account_site">ساخت حساب در سایت</string>
 </resources>

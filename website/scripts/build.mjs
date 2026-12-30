@@ -21,26 +21,68 @@ function metadata(lang){
  if(!config.siteUrl)return '';
  const origin=escape(config.siteUrl),url=origin+(lang==='fa'?'/fa/':'/');
  const isFa=lang==='fa';
- const title=isFa?'راتاتوسک — دانلودها، به انتخاب تو':'Ratatoskr — Downloads, on your terms';
+ const title=isFa
+  ?'راتاتوسک — دانلود منیجر رایگان ویندوز، لینوکس و اندروید'
+  :'Ratatoskr — Free Download Manager for Windows, Linux & Android';
  const description=isFa
-  ?'مدیر دانلود ویندوز و لینوکس با همراه اندرویدی؛ ادامهٔ دانلود، مدیریت صف، زمان‌بندی و چهار تم متفاوت. تاریخچه و تنظیمات روی دستگاه شما می‌ماند.'
-  :'A local-first download manager for Windows and Linux, with an Android companion. Resume transfers, organize queues, schedule downloads and explore four distinct themes.';
+  ?'دانلود منیجر رایگان و فارسی راتاتوسک برای ویندوز، لینوکس و اندروید، همراه با وب‌اپ آیفون (PWA) و ربات تلگرام. ادامه دانلود، مدیریت صف، زمان‌بندی، افزونه مرورگر و آمار ترافیک داخلی و بین‌المللی.'
+  :'Free, local-first download manager for Windows, Linux, and Android, with an iPhone PWA and Telegram bot. Resume interrupted downloads, manage queues, schedule transfers, and track traffic.';
  const image=`${origin}/assets/social-preview.jpg`;
- const imageAlt=isFa?'پیش‌نمایش راتاتوسک در دسکتاپ و اندروید':'Ratatoskr desktop and Android companion preview';
+ const imageAlt=isFa?'پیش‌نمایش دانلود منیجر راتاتوسک در دسکتاپ و اندروید':'Ratatoskr free download manager preview on desktop and Android';
+ const featureList=isFa
+  ?['ادامه دانلود متوقف‌شده و چندبخشی','مدیریت صف و زمان‌بندی دانلود','افزونه مرورگر برای Chrome، Edge، Brave و Firefox','آمار ترافیک داخلی و بین‌المللی','پشتیبانی کامل فارسی، RTL و تاریخ شمسی','همراه اندروید، وب‌اپ آیفون (PWA) و ربات تلگرام','همگام‌سازی اختیاری فقط برای فراداده امن']
+  :['Resumable and segmented downloads','Named queues and download scheduling','Browser extension for Chrome, Edge, Brave and Firefox','Domestic and international traffic estimates','Full Persian RTL and English interface','Android app, iPhone PWA and Telegram bot','Optional metadata-only multi-device sync'];
+ const faqEntries=isFa
+  ?[
+   ['آیا راتاتوسک یک دانلود منیجر رایگان است؟','بله. نسخه دسکتاپ (ویندوز و لینوکس) برای استفاده شخصی و غیرتجاری تحت مجوز PolyForm Noncommercial رایگان است و نسخه اندروید با مجوز GPL-3.0 منتشر می‌شود.'],
+   ['چطور راتاتوسک را روی آیفون (iOS) نصب کنم؟','آدرس https://ratatoskr.hivenest.ir/app.html را در Safari آیفون باز کن، روی Share بزن و گزینه Add to Home Screen را انتخاب کن. این نسخه به‌صورت وب‌اپ قابل‌نصب (PWA) اجرا می‌شود.'],
+   ['آیا برای استفاده از دانلود منیجر نیاز به حساب کاربری هست؟','خیر. حساب کاربری کاملاً اختیاری است و فقط برای همگام‌سازی فراداده‌های امن (لینک، صف، دسته، قانون و ظاهر) بین دستگاه‌ها کاربرد دارد.'],
+   ['کدام فایل لینوکس را بگیرم؟','در دبیان، اوبونتو یا مینت فایل .deb، در فدورا یا اوپن‌سوزه فایل .rpm، برای اجرای مستقل AppImage و برای نصب بدون مدیر بسته فایل .tar.gz را انتخاب کن.'],
+  ]
+  :[
+   ['Is Ratatoskr a free download manager?','Yes. Desktop (Windows and Linux) is free for personal and noncommercial use under PolyForm Noncommercial 1.0.0, and Android is open source under GPL-3.0.'],
+   ['How do I install Ratatoskr on iPhone (iOS)?','Open https://ratatoskr.hivenest.ir/app.html in Safari on your iPhone, tap Share, and choose Add to Home Screen. It runs as an installable web app (PWA).'],
+   ['Do I need an account?','No. Sign-in is strictly optional and only syncs safe metadata (links, queues, categories, rules, and appearance) across devices.'],
+   ['Which Linux file should I choose?','Use .deb on Debian/Ubuntu/Mint, .rpm on Fedora/openSUSE, AppImage for a single portable file, or the .tar.gz archive with ./install.sh.'],
+  ];
  const ldJson=JSON.stringify({
   '@context':'https://schema.org',
-  '@type':'SoftwareApplication',
-  name:isFa?'راتاتوسک (Ratatoskr)':'Ratatoskr',
-  operatingSystem:'Windows, Linux, Android, iOS (PWA)',
-  applicationCategory:'UtilitiesApplication',
-  softwareVersion:config.release.version||'1.3.7',
-  inLanguage:isFa?'fa':'en',
-  url:config.siteUrl+(isFa?'/fa/':'/'),
-  image:`${config.siteUrl}/assets/social-preview.jpg`,
-  description,
-  isAccessibleForFree:true,
-  offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},
-  downloadUrl:config.release.notesUrl||`https://github.com/${config.repository}/releases`,
+  '@graph':[
+   {
+    '@type':'WebSite',
+    name:isFa?'راتاتوسک':'Ratatoskr',
+    alternateName:isFa?['Ratatoskr','دانلود منیجر راتاتوسک']:['راتاتوسک','Ratatoskr Download Manager'],
+    url:config.siteUrl+(isFa?'/fa/':'/'),
+    inLanguage:isFa?'fa-IR':'en-US',
+   },
+   {
+    '@type':'SoftwareApplication',
+    name:isFa?'راتاتوسک (Ratatoskr)':'Ratatoskr',
+    alternateName:isFa?'دانلود منیجر راتاتوسک':'Ratatoskr Download Manager',
+    operatingSystem:'Windows 10/11, Linux, Android 8+, iOS (PWA)',
+    applicationCategory:'UtilitiesApplication',
+    applicationSubCategory:'Download Manager',
+    softwareVersion:config.release.version||'1.4.0',
+    inLanguage:isFa?'fa-IR':'en-US',
+    url:config.siteUrl+(isFa?'/fa/':'/'),
+    image:`${config.siteUrl}/assets/social-preview.jpg`,
+    description,
+    featureList,
+    isAccessibleForFree:true,
+    offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},
+    downloadUrl:config.release.notesUrl||`https://github.com/${config.repository}/releases`,
+    sameAs:[`https://github.com/${config.repository}`,'https://t.me/ratatoskrdlbot'],
+   },
+   {
+    '@type':'FAQPage',
+    inLanguage:isFa?'fa-IR':'en-US',
+    mainEntity:faqEntries.map(([q,a])=>({
+     '@type':'Question',
+     name:q,
+     acceptedAnswer:{'@type':'Answer',text:a},
+    })),
+   },
+  ],
  }).replace(/</g,'\\u003c');
  return [
   `<link rel="canonical" href="${url}">`,

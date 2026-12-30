@@ -1,8 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Cloud, LogOut, RefreshCw } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { Cloud, ExternalLink, LogOut, RefreshCw } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { useI18n } from "../../i18n/I18n";
+
+const DEFAULT_SYNC_SERVER = "https://ratatoskr-sync.sajjad-kazemi-edu.workers.dev";
+const ACCOUNT_PAGE_URL = "https://ratatoskr.hivenest.ir/account.html?mode=register";
 
 type SyncStatus = {
   connected: boolean;
@@ -21,7 +25,8 @@ type SyncRunResult = {
 export function SyncSection({ onError }: { onError: (message: string) => void }) {
   const { t, fmt } = useI18n();
   const [status, setStatus] = useState<SyncStatus | null>(null);
-  const [serverUrl, setServerUrl] = useState("https://ratatoskr-sync.sajjad-kazemi-edu.workers.dev");
+  const [useCustomServer, setUseCustomServer] = useState(false);
+  const [serverUrl, setServerUrl] = useState(DEFAULT_SYNC_SERVER);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,10 +37,15 @@ export function SyncSection({ onError }: { onError: (message: string) => void })
     void invoke<SyncStatus>("sync_status")
       .then((loaded) => {
         setStatus(loaded);
-        if (loaded.serverUrl) setServerUrl(loaded.serverUrl);
+        if (loaded.serverUrl && loaded.serverUrl !== DEFAULT_SYNC_SERVER) {
+          setUseCustomServer(true);
+          setServerUrl(loaded.serverUrl);
+        }
       })
       .catch((reason) => onError(String(reason)));
   }, [onError]);
+
+  const activeServer = useCustomServer ? serverUrl.trim() : DEFAULT_SYNC_SERVER;
 
   async function authenticate(command: "sync_login" | "sync_register") {
     setBusy(true);
@@ -43,7 +53,7 @@ export function SyncSection({ onError }: { onError: (message: string) => void })
     setMessage(null);
     try {
       const next = await invoke<SyncStatus>(command, {
-        serverUrl: serverUrl.trim(),
+        serverUrl: activeServer,
         email: email.trim(),
         password,
       });
@@ -127,17 +137,43 @@ export function SyncSection({ onError }: { onError: (message: string) => void })
         </div>
       ) : (
         <form onSubmit={(event) => void handleSubmit(event)} style={{ display: "grid", gap: "10px", marginTop: "10px" }}>
-          <label style={{ display: "grid", gap: "4px" }}>
-            <span>{t("sync.server")}</span>
-            <input
-              type="url"
-              dir="ltr"
-              value={serverUrl}
-              onChange={(event) => setServerUrl(event.target.value)}
-              disabled={busy}
-              required
-            />
-          </label>
+          <div style={{ display: "grid", gap: "6px" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+              <input
+                type="radio"
+                name="sync-server-mode"
+                checked={!useCustomServer}
+                disabled={busy}
+                onChange={() => setUseCustomServer(false)}
+              />
+              <span>{t("sync.serverRecommended")}</span>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+              <input
+                type="radio"
+                name="sync-server-mode"
+                checked={useCustomServer}
+                disabled={busy}
+                onChange={() => setUseCustomServer(true)}
+              />
+              <span>{t("sync.serverCustom")}</span>
+            </label>
+            {useCustomServer ? (
+              <label style={{ display: "grid", gap: "4px", marginTop: "4px" }}>
+                <span>{t("sync.server")}</span>
+                <input
+                  type="url"
+                  dir="ltr"
+                  placeholder="https://sync.example.com"
+                  value={serverUrl}
+                  onChange={(event) => setServerUrl(event.target.value)}
+                  disabled={busy}
+                  required
+                />
+              </label>
+            ) : null}
+          </div>
+
           <label style={{ display: "grid", gap: "4px" }}>
             <span>{t("sync.email")}</span>
             <input
@@ -165,9 +201,19 @@ export function SyncSection({ onError }: { onError: (message: string) => void })
             <button type="submit" disabled={busy}>
               {t("sync.login")}
             </button>
-            <button type="button" disabled={busy} onClick={() => void authenticate("sync_register")}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void openUrl(ACCOUNT_PAGE_URL).catch((reason) => onError(String(reason)))}
+            >
+              <ExternalLink size={14} aria-hidden="true" />
               {t("sync.register")}
             </button>
+            {useCustomServer ? (
+              <button type="button" disabled={busy} onClick={() => void authenticate("sync_register")}>
+                {t("sync.registerHere")}
+              </button>
+            ) : null}
           </div>
         </form>
       )}

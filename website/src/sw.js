@@ -1,6 +1,9 @@
-const CACHE = "ratatoskr-pwa-v1";
+const CACHE = "ratatoskr-pwa-v2";
 const SHELL = [
   "/app.html",
+  "/app-pwa.css",
+  "/app-pwa.js",
+  "/appearance-init.js",
   "/manifest.webmanifest",
   "/assets/app-icon.png",
   "/assets/apple-touch-icon.png",

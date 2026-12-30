@@ -92,6 +92,8 @@ export default {
   "Bring links from your browser": "لینک‌ها را از مرورگرت بیاور",
   "Your files. Your device.": "فایل‌های تو؛ دستگاه تو.",
   "Explore the source on GitHub": "دیدن کد در GitHub",
+  ">Account</a>": ">حساب کاربری</a>",
+  "Account &amp; Sync": "حساب و سینک",
   "iPhone / Web app (PWA)": "اپ آیفون / وب‌اپ (PWA)",
   "A few thoughtful details": "جزئیاتی برای راحتی بیشتر",
   "Set it up.<br>Make it yours.": "تنظیمش کن.<br>به سلیقهٔ خودت.",

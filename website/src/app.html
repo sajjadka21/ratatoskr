@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#151210" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#e7e1d5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0e14" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,60 +14,9 @@
   <link rel="icon" href="/assets/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <style>
-    @font-face { font-family: "Vazirmatn"; src: url("/assets/vazirmatn-arabic.woff2") format("woff2"); font-display: swap; }
-    @font-face { font-family: "Manrope"; src: url("/assets/manrope-latin.woff2") format("woff2"); font-display: swap; }
-    :root {
-      --bg: #151210;
-      --surface: #201b18;
-      --surface-2: #2a2420;
-      --border: rgba(255, 255, 255, 0.1);
-      --text: #f3ede4;
-      --muted: #b7aa99;
-      --accent: #e0a94d;
-      --accent-ink: #1a1204;
-      --danger: #e06a5f;
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #efe9de;
-        --surface: #f7f3ec;
-        --surface-2: #e7dfd1;
-        --border: rgba(21, 18, 16, 0.12);
-        --text: #1c1815;
-        --muted: #5c5347;
-        --accent: #a66f14;
-        --accent-ink: #fff;
-        --danger: #b03030;
-      }
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font-family: "Vazirmatn", "Manrope", system-ui, sans-serif; }
-    body { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-    .app { max-width: 560px; margin: 0 auto; display: grid; gap: 14px; }
-    header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
-    .brand img { width: 38px; height: 38px; border-radius: 10px; }
-    .brand strong { display: block; font-size: 16px; }
-    .brand small { color: var(--muted); font-size: 12px; }
-    .pill-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: none; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; display: grid; gap: 10px; }
-    .card h2 { margin: 0; font-size: 14px; }
-    .card p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
-    form { display: grid; gap: 8px; }
-    input[type="url"], input[type="email"], input[type="password"] { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; direction: ltr; text-align: left; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .primary { height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; flex: 1; }
-    .error { color: var(--danger); font-size: 12px; min-height: 1em; }
-    .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-    .item { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
-    .item-url { direction: ltr; text-align: left; font-size: 12.5px; word-break: break-all; color: var(--text); text-decoration: none; }
-    .item-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
-    .item-actions { display: flex; gap: 6px; }
-    .item-actions button, .item-actions a { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 5px 9px; font: inherit; font-size: 11.5px; cursor: pointer; text-decoration: none; }
-    .empty { color: var(--muted); font-size: 12.5px; text-align: center; padding: 16px 8px; }
-    [hidden] { display: none !important; }
-  </style>
+  <script src="/appearance-init.js"></script>
+  <link rel="stylesheet" href="/app-pwa.css">
+  <script src="/app-pwa.js" defer></script>
 </head>
 <body>
   <main class="app">
@@ -76,17 +25,19 @@
         <img src="/assets/apple-touch-icon.png" alt="Ratatoskr" width="38" height="38">
         <div><strong>Ratatoskr</strong><small id="subtitle">همراه آیفون و وب (PWA)</small></div>
       </a>
-      <button type="button" class="pill-btn" id="lang-btn">English</button>
+      <div class="head-actions">
+        <button type="button" class="pill-btn" id="lang-btn">English</button>
+      </div>
     </header>
 
     <section class="card" id="install-card">
       <h2 id="install-title">نصب روی صفحهٔ اصلی آیفون</h2>
-      <p id="install-body">در Safari دکمهٔ Share (اشتراک‌گذاری) را بزن و گزینهٔ «Add to Home Screen» را انتخاب کن. این نسخه به‌صورت آفلاین هم باز می‌شود.</p>
+      <p id="install-body">در Safari دکمهٔ Share را بزن و گزینهٔ «Add to Home Screen» را انتخاب کن.</p>
     </section>
 
     <section class="card">
       <h2 id="add-title">ذخیرهٔ لینک (صندوق محلی)</h2>
-      <p id="add-note">روی آیفون فقط وب‌اپ (PWA) قابل نصب است (TWA مخصوص اندروید است). لینک‌ها فعلاً فقط روی همین دستگاه ذخیره می‌شوند تا در مرحلهٔ بعد به سینک چنددستگاهی امن وصل شوند.</p>
+      <p id="add-note">لینک‌ها روی این دستگاه ذخیره می‌شوند و در صورت ورود به حساب می‌توانی با دسکتاپ و اندروید همگام‌سازی کنی.</p>
       <form id="link-form">
         <input id="link-input" type="url" inputmode="url" placeholder="https://example.com/file.zip" required autocomplete="off">
         <div class="row">
@@ -98,328 +49,43 @@
     </section>
 
     <section class="card" id="sync-card">
-      <div class="row" style="justify-content: space-between; align-items: center;">
+      <div class="row row-between">
         <h2 id="sync-title">همگام‌سازی چنددستگاهی (اختیاری)</h2>
-        <span id="sync-badge" style="font-size: 11.5px; color: var(--muted);">آفلاین</span>
+        <span id="sync-badge" class="sync-badge">آفلاین</span>
       </div>
-      <p id="sync-note">فقط لینک‌های امن (http/https) سینک می‌شوند؛ هیچ فایل، کوکی یا رمزی ارسال نمی‌شود.</p>
+      <p id="sync-note">فقط لینک‌های امن (http/https) سینک می‌شوند؛ توکن نشست فقط در حافظهٔ همین تب می‌ماند.</p>
       <form id="sync-auth-form">
-        <input id="sync-server" type="url" inputmode="url" value="https://ratatoskr-sync.sajjad-kazemi-edu.workers.dev" placeholder="https://ratatoskr-sync.sajjad-kazemi-edu.workers.dev" autocomplete="off">
-        <input id="sync-email" type="email" inputmode="email" placeholder="you@example.com" autocomplete="email">
-        <input id="sync-password" type="password" placeholder="Password (min 10 chars)" autocomplete="current-password">
+        <input id="sync-email" type="email" inputmode="email" placeholder="you@example.com" autocomplete="email" required>
+        <input id="sync-password" type="password" placeholder="رمز عبور (حداقل ۱۰ کاراکتر)" autocomplete="current-password" minlength="10" required>
+        <details class="server-toggle">
+          <summary id="server-summary">سرور پیشنهادی راتاتوسک (تغییر به سرور شخصی)</summary>
+          <p id="server-custom-hint">برای استفاده از سرور شخصی آدرس HTTPS آن را وارد کن؛ در غیر این صورت سرور پیشنهادی استفاده می‌شود.</p>
+          <input id="sync-server" type="url" inputmode="url" placeholder="https://ratatoskr-sync.sajjad-kazemi-edu.workers.dev" autocomplete="off">
+        </details>
         <div class="row">
           <button class="primary" type="submit" id="login-btn">ورود</button>
-          <button class="pill-btn" type="button" id="register-btn">ساخت حساب</button>
+          <a class="pill-btn" id="register-link" href="/account.html?mode=register">ساخت حساب در سایت</a>
         </div>
       </form>
       <div id="sync-connected" hidden>
-        <p id="sync-account" style="color: var(--text); font-weight: 600;"></p>
-        <div class="row" style="margin-top: 8px;">
+        <p id="sync-account" class="account-meta"></p>
+        <div class="row mt-8">
           <button class="primary" type="button" id="sync-now-btn">همگام‌سازی الان</button>
           <button class="pill-btn" type="button" id="logout-btn">خروج</button>
         </div>
       </div>
       <div class="error" id="sync-error" role="alert"></div>
-      <p id="sync-status" style="font-size: 12px;"></p>
+      <p id="sync-status" class="status-ok"></p>
     </section>
 
     <section class="card">
-      <div class="row" style="justify-content: space-between; align-items: center;">
+      <div class="row row-between">
         <h2 id="list-title">لینک‌های ذخیره‌شده</h2>
-        <span id="count" style="font-size: 12px; color: var(--muted);">۰</span>
+        <span id="count" class="count-label">۰</span>
       </div>
       <ul class="list" id="list"></ul>
       <p class="empty" id="empty">هنوز لینکی ذخیره نشده است.</p>
     </section>
   </main>
-  <script>
-    const KEY = "ratatoskr.pwa.links.v1";
-    const LANG_KEY = "ratatoskr.pwa.lang";
-    const SYNC_KEY = "ratatoskr.pwa.sync.v1";
-    const STRINGS = {
-      fa: {
-        dir: "rtl", langBtn: "English", subtitle: "همراه آیفون و وب (PWA)",
-        installTitle: "نصب روی صفحهٔ اصلی آیفون",
-        installBody: "در Safari دکمهٔ Share (اشتراک‌گذاری) را بزن و گزینهٔ «Add to Home Screen» را انتخاب کن. این نسخه به‌صورت آفلاین هم باز می‌شود.",
-        addTitle: "ذخیرهٔ لینک (صندوق محلی)",
-        addNote: "روی آیفون فقط وب‌اپ (PWA) قابل نصب است (TWA مخصوص اندروید است). لینک‌ها روی این دستگاه ذخیره می‌شوند و می‌توانی از بخش پایین با حساب خودت همگام‌سازی کنی.",
-        addBtn: "افزودن لینک", copyAll: "کپی همه", copied: "کپی شد",
-        listTitle: "لینک‌های ذخیره‌شده", empty: "هنوز لینکی ذخیره نشده است.",
-        open: "باز کردن", copy: "کپی", remove: "حذف",
-        badUrl: "لطفاً یک لینک معتبر http یا https وارد کن.",
-        syncTitle: "همگام‌سازی چنددستگاهی (اختیاری)",
-        syncNote: "فقط لینک‌های امن (http/https) سینک می‌شوند؛ هیچ فایل، کوکی یا رمزی ارسال نمی‌شود.",
-        syncOffline: "آفلاین", syncConnected: "متصل",
-        login: "ورود", register: "ساخت حساب", logout: "خروج", syncNow: "همگام‌سازی الان",
-        syncBadServer: "آدرس سرور سینک باید https باشد (یا localhost برای تست).",
-        syncMissingAuth: "ایمیل و رمز عبور (حداقل ۱۰ کاراکتر) را وارد کن.",
-        syncDone: "همگام‌سازی انجام شد.",
-        syncFailed: "خطا در همگام‌سازی: "
-      },
-      en: {
-        dir: "ltr", langBtn: "فارسی", subtitle: "iPhone & Web Companion (PWA)",
-        installTitle: "Install on iPhone Home Screen",
-        installBody: "In Safari, tap Share and choose “Add to Home Screen”. This companion works offline too.",
-        addTitle: "Save a link (local inbox)",
-        addNote: "iOS supports installable PWAs (TWA is Android-only). Links are saved on this device and can optionally sync below.",
-        addBtn: "Add link", copyAll: "Copy all", copied: "Copied",
-        listTitle: "Saved links", empty: "No links saved yet.",
-        open: "Open", copy: "Copy", remove: "Remove",
-        badUrl: "Please enter a valid http or https link.",
-        syncTitle: "Multi-device sync (optional)",
-        syncNote: "Only safe http/https links are synced; no files, cookies, or passwords ever leave this device.",
-        syncOffline: "Offline", syncConnected: "Connected",
-        login: "Log in", register: "Create account", logout: "Log out", syncNow: "Sync now",
-        syncBadServer: "Sync server URL must use https (or localhost for testing).",
-        syncMissingAuth: "Enter your email and a password (at least 10 characters).",
-        syncDone: "Synced successfully.",
-        syncFailed: "Sync failed: "
-      }
-    };
-
-    const loadSync = () => {
-      try { return JSON.parse(localStorage.getItem(SYNC_KEY) || "null"); }
-      catch { return null; }
-    };
-    const saveSync = (state) => {
-      if (state) localStorage.setItem(SYNC_KEY, JSON.stringify(state));
-      else localStorage.removeItem(SYNC_KEY);
-    };
-    const validServerUrl = (raw) => {
-      try {
-        const u = new URL(raw.trim());
-        const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
-        if (u.protocol === "https:" || (u.protocol === "http:" && local)) {
-          return u.origin;
-        }
-        return null;
-      } catch { return null; }
-    };
-
-    let lang = localStorage.getItem(LANG_KEY) === "en" ? "en" : "fa";
-    const loadLinks = () => {
-      try {
-        const parsed = JSON.parse(localStorage.getItem(KEY) || "[]");
-        return Array.isArray(parsed) ? parsed.filter((x) => typeof x?.url === "string") : [];
-      } catch { return []; }
-    };
-    const saveLinks = (items) => localStorage.setItem(KEY, JSON.stringify(items));
-    const isSafeHttp = (raw) => {
-      try { const u = new URL(raw); return u.protocol === "https:" || u.protocol === "http:"; }
-      catch { return false; }
-    };
-
-    const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-    document.getElementById("install-card").hidden = standalone;
-
-    function render() {
-      const s = STRINGS[lang];
-      document.documentElement.lang = lang;
-      document.documentElement.dir = s.dir;
-      document.getElementById("lang-btn").textContent = s.langBtn;
-      document.getElementById("subtitle").textContent = s.subtitle;
-      document.getElementById("install-title").textContent = s.installTitle;
-      document.getElementById("install-body").textContent = s.installBody;
-      document.getElementById("add-title").textContent = s.addTitle;
-      document.getElementById("add-note").textContent = s.addNote;
-      document.getElementById("add-btn").textContent = s.addBtn;
-      document.getElementById("copy-all-btn").textContent = s.copyAll;
-      document.getElementById("list-title").textContent = s.listTitle;
-      document.getElementById("empty").textContent = s.empty;
-      document.getElementById("sync-title").textContent = s.syncTitle;
-      document.getElementById("sync-note").textContent = s.syncNote;
-      document.getElementById("login-btn").textContent = s.login;
-      document.getElementById("register-btn").textContent = s.register;
-      document.getElementById("sync-now-btn").textContent = s.syncNow;
-      document.getElementById("logout-btn").textContent = s.logout;
-
-      const sync = loadSync();
-      document.getElementById("sync-badge").textContent = sync?.token ? s.syncConnected : s.syncOffline;
-      document.getElementById("sync-auth-form").hidden = Boolean(sync?.token);
-      document.getElementById("sync-connected").hidden = !sync?.token;
-      if (sync?.server && !document.getElementById("sync-server").value) {
-        document.getElementById("sync-server").value = sync.server;
-      }
-      if (sync?.email) {
-        document.getElementById("sync-account").textContent = `${sync.email} · ${sync.server}`;
-      }
-
-      const items = loadLinks();
-      const list = document.getElementById("list");
-      list.replaceChildren();
-      document.getElementById("empty").hidden = items.length > 0;
-      document.getElementById("count").textContent = new Intl.NumberFormat(lang === "fa" ? "fa-IR" : "en-US").format(items.length);
-
-      for (const item of items) {
-        const li = document.createElement("li");
-        li.className = "item";
-        const a = document.createElement("a");
-        a.className = "item-url";
-        a.href = item.url;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        a.textContent = item.url;
-
-        const meta = document.createElement("div");
-        meta.className = "item-meta";
-        const host = document.createElement("span");
-        host.textContent = new URL(item.url).hostname;
-        const actions = document.createElement("div");
-        actions.className = "item-actions";
-
-        const copyBtn = document.createElement("button");
-        copyBtn.type = "button";
-        copyBtn.textContent = s.copy;
-        copyBtn.onclick = async () => {
-          await navigator.clipboard?.writeText(item.url).catch(() => {});
-          copyBtn.textContent = s.copied;
-          setTimeout(() => { copyBtn.textContent = s.copy; }, 1200);
-        };
-
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.textContent = s.remove;
-        delBtn.onclick = () => {
-          saveLinks(loadLinks().filter((entry) => entry.id !== item.id));
-          render();
-        };
-
-        actions.append(copyBtn, delBtn);
-        meta.append(host, actions);
-        li.append(a, meta);
-        list.append(li);
-      }
-    }
-
-    document.getElementById("lang-btn").onclick = () => {
-      lang = lang === "fa" ? "en" : "fa";
-      localStorage.setItem(LANG_KEY, lang);
-      render();
-    };
-
-    document.getElementById("link-form").onsubmit = (event) => {
-      event.preventDefault();
-      const input = document.getElementById("link-input");
-      const error = document.getElementById("error");
-      const raw = input.value.trim();
-      if (!isSafeHttp(raw)) {
-        error.textContent = STRINGS[lang].badUrl;
-        return;
-      }
-      error.textContent = "";
-      const next = [{ id: String(Date.now()), url: new URL(raw).href, at: Date.now() }, ...loadLinks().filter((x) => x.url !== raw)].slice(0, 200);
-      saveLinks(next);
-      input.value = "";
-      render();
-    };
-
-    document.getElementById("copy-all-btn").onclick = async () => {
-      const urls = loadLinks().map((x) => x.url).join("\n");
-      if (!urls) return;
-      await navigator.clipboard?.writeText(urls).catch(() => {});
-      const btn = document.getElementById("copy-all-btn");
-      btn.textContent = STRINGS[lang].copied;
-      setTimeout(() => { btn.textContent = STRINGS[lang].copyAll; }, 1200);
-    };
-
-    async function syncAuth(mode) {
-      const errEl = document.getElementById("sync-error");
-      const statusEl = document.getElementById("sync-status");
-      const s = STRINGS[lang];
-      errEl.textContent = "";
-      statusEl.textContent = "";
-      const server = validServerUrl(document.getElementById("sync-server").value);
-      if (!server) { errEl.textContent = s.syncBadServer; return; }
-      const email = document.getElementById("sync-email").value.trim();
-      const password = document.getElementById("sync-password").value;
-      if (!email || password.length < 10) { errEl.textContent = s.syncMissingAuth; return; }
-      try {
-        const res = await fetch(`${server}${mode === "register" ? "/auth/register" : "/auth/login"}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password, deviceName: "iPhone / Web PWA" }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        document.getElementById("sync-password").value = "";
-        saveSync({ server, token: data.token, email: data.user?.email || email, revision: 0 });
-        render();
-        await syncNow();
-      } catch (err) {
-        errEl.textContent = `${s.syncFailed}${err.message || err}`;
-      }
-    }
-
-    async function syncNow() {
-      const errEl = document.getElementById("sync-error");
-      const statusEl = document.getElementById("sync-status");
-      const s = STRINGS[lang];
-      const sync = loadSync();
-      if (!sync?.token || !sync?.server) return;
-      errEl.textContent = "";
-      try {
-        const local = loadLinks();
-        if (local.length > 0) {
-          const pushRes = await fetch(`${sync.server}/sync/push`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${sync.token}` },
-            body: JSON.stringify({
-              items: local.slice(0, 100).map((item) => ({
-                kind: "link",
-                itemId: item.id,
-                payload: { url: item.url },
-                updatedAt: item.at || Date.now(),
-              })),
-            }),
-          });
-          if (!pushRes.ok) throw new Error(`HTTP ${pushRes.status}`);
-        }
-        const pullRes = await fetch(`${sync.server}/sync/pull?since=${Number(sync.revision || 0)}`, {
-          headers: { Authorization: `Bearer ${sync.token}` },
-        });
-        if (!pullRes.ok) throw new Error(`HTTP ${pullRes.status}`);
-        const pulled = await pullRes.json();
-        const byId = new Map(local.map((item) => [item.id, item]));
-        for (const item of pulled.items || []) {
-          if (item.kind !== "link") continue;
-          if (item.deleted) byId.delete(item.itemId);
-          else if (isSafeHttp(item.payload?.url)) {
-            byId.set(item.itemId, { id: item.itemId, url: new URL(item.payload.url).href, at: item.updatedAt || Date.now() });
-          }
-        }
-        saveLinks([...byId.values()].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200));
-        saveSync({ ...sync, revision: Number(pulled.latestRevision ?? sync.revision ?? 0) });
-        statusEl.textContent = s.syncDone;
-        render();
-      } catch (err) {
-        errEl.textContent = `${s.syncFailed}${err.message || err}`;
-      }
-    }
-
-    document.getElementById("sync-auth-form").onsubmit = (event) => {
-      event.preventDefault();
-      void syncAuth("login");
-    };
-    document.getElementById("register-btn").onclick = () => { void syncAuth("register"); };
-    document.getElementById("sync-now-btn").onclick = () => { void syncNow(); };
-    document.getElementById("logout-btn").onclick = async () => {
-      const sync = loadSync();
-      if (sync?.token && sync?.server) {
-        await fetch(`${sync.server}/auth/logout`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${sync.token}` },
-        }).catch(() => {});
-      }
-      saveSync(null);
-      document.getElementById("sync-status").textContent = "";
-      document.getElementById("sync-error").textContent = "";
-      render();
-    };
-
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-    render();
-  </script>
 </body>
 </html>

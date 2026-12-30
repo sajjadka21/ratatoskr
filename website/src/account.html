@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0e14" media="(prefers-color-scheme: dark)">
+  <meta name="robots" content="index,follow">
+  <meta name="description" content="Create or manage your optional Ratatoskr sync account using the recommended server or your own self-hosted Cloudflare Workers + D1 server.">
+  <title>Ratatoskr — Account &amp; Sync</title>
+  <link rel="icon" href="/assets/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <script src="/appearance-init.js"></script>
+  <link rel="stylesheet" href="/account.css">
+  <script src="/account.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <img src="/assets/app-icon.png" alt="Ratatoskr" width="38" height="38">
+        <div>
+          <strong>Ratatoskr</strong>
+          <small id="subtitle">حساب و همگام‌سازی</small>
+        </div>
+      </a>
+      <div class="top-actions">
+        <a class="ghost-btn" id="pwa-link" href="/app.html">وب‌اپ آیفون</a>
+        <button type="button" class="ghost-btn" id="lang-btn">English</button>
+        <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch color mode" title="Switch color mode">
+          <svg class="mode-moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.5 13.2A8.5 8.5 0 0 1 10.8 3.5 8.5 8.5 0 1 0 20.5 13.2Z"/></svg>
+          <svg class="mode-sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="intro">
+      <h1 id="page-title">حساب همگام‌سازی راتاتوسک</h1>
+      <p id="page-lead">با سرور پیشنهادی راتاتوسک حساب بساز یا آدرس سرور شخصی خودت را وارد کن.</p>
+    </section>
+
+    <section class="card" id="auth-view">
+      <div class="tabs" role="tablist" aria-label="Account mode">
+        <button type="button" role="tab" id="tab-register" aria-selected="true">ساخت حساب جدید</button>
+        <button type="button" role="tab" id="tab-login" aria-selected="false">ورود به حساب</button>
+      </div>
+
+      <form class="auth-form" id="auth-form" novalidate>
+        <div class="field">
+          <label for="email-input" id="email-label">ایمیل</label>
+          <input id="email-input" type="email" inputmode="email" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="field">
+          <label for="pw-input" id="pw-label">رمز عبور</label>
+          <div class="input-wrap">
+            <input id="pw-input" type="password" placeholder="حداقل ۱۰ کاراکتر" autocomplete="new-password" minlength="10" required>
+            <button type="button" class="pw-toggle" id="pw-toggle">نمایش</button>
+          </div>
+        </div>
+
+        <div class="field" id="confirm-field">
+          <label for="pw-confirm" id="pw-confirm-label">تکرار رمز عبور</label>
+          <input id="pw-confirm" type="password" placeholder="••••••••••" autocomplete="new-password" minlength="10">
+        </div>
+
+        <div class="server-box">
+          <div class="server-header">
+            <strong id="server-heading">سرور همگام‌سازی</strong>
+            <span class="health-pill" id="health-pill">در حال بررسی…</span>
+          </div>
+          <div class="server-options">
+            <label class="server-option">
+              <input type="radio" name="server-kind" id="srv-official" value="official" checked>
+              <span class="server-option-body">
+                <span class="server-option-title">
+                  <span id="srv-official-title">سرور رسمی راتاتوسک</span>
+                  <span class="badge" id="srv-official-badge">پیشنهادی</span>
+                </span>
+                <span class="server-option-sub" dir="ltr">https://ratatoskr-sync.sajjad-kazemi-edu.workers.dev</span>
+              </span>
+            </label>
+            <label class="server-option">
+              <input type="radio" name="server-kind" id="srv-custom" value="custom">
+              <span class="server-option-body">
+                <span class="server-option-title" id="srv-custom-title">سرور شخصی (Self-hosted)</span>
+                <span class="server-option-sub" id="srv-custom-sub">آدرس HTTPS سرور Cloudflare Workers + D1 خودت</span>
+              </span>
+            </label>
+          </div>
+          <div class="custom-server" id="custom-server-wrap" hidden>
+            <div class="field">
+              <label for="custom-server-url" id="custom-url-label">آدرس سرور شخصی</label>
+              <input id="custom-server-url" type="url" inputmode="url" placeholder="https://sync.yourdomain.com" autocomplete="off">
+            </div>
+            <p class="hint">
+              <a id="self-host-guide" href="https://github.com/sajjadka21/ratatoskr/blob/main/sync-worker/README.md" target="_blank" rel="noopener noreferrer">راهنمای راه‌اندازی سرور شخصی در GitHub</a>
+            </p>
+          </div>
+        </div>
+
+        <div class="alert error" id="form-alert" role="alert" hidden></div>
+        <button type="submit" class="primary-btn" id="submit-btn">ساخت حساب</button>
+      </form>
+
+      <div class="privacy-note">
+        <p class="hint"><strong id="privacy-title">حریم خصوصی:</strong> <span id="privacy-body">فقط فراداده‌های امن (لینک‌ها، صف‌ها، دسته‌ها، قانون‌ها و ظاهر) سینک می‌شوند.</span></p>
+      </div>
+    </section>
+
+    <section class="card" id="connected-view" hidden>
+      <h2 id="connected-title" style="margin:0;font-size:18px;">وارد حساب شدی</h2>
+      <div class="account-summary">
+        <strong id="connected-email"></strong>
+        <span id="connected-server"></span>
+      </div>
+      <p class="hint" id="connected-note"></p>
+      <div class="btn-row">
+        <button type="button" class="primary-btn" id="sync-now-btn">بررسی و دریافت لینک‌ها</button>
+        <button type="button" class="ghost-btn" id="logout-btn">خروج از حساب</button>
+      </div>
+      <div class="alert" id="connected-alert" role="alert" hidden></div>
+      <div style="display:grid;gap:8px;">
+        <h3 id="links-heading" style="margin:0;font-size:14px;">لینک‌های همگام‌شده</h3>
+        <ul class="links-preview" id="links-list"></ul>
+        <p class="hint" id="links-empty">هنوز لینکی روی این حساب ذخیره نشده است.</p>
+      </div>
+      <a class="ghost-btn" id="open-pwa-btn" href="/app.html" style="justify-content:center;">باز کردن وب‌اپ آیفون</a>
+    </section>
+
+    <footer class="footer-links">
+      <a id="home-link" href="/">صفحهٔ اصلی</a>
+      <a id="footer-home" href="/">بازگشت به سایت</a>
+      <a id="footer-source" href="https://github.com/sajjadka21/ratatoskr/tree/main/sync-worker" target="_blank" rel="noopener noreferrer">کد منبع sync-worker</a>
+    </footer>
+  </main>
+</body>
+</html>

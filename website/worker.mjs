@@ -108,26 +108,33 @@ export default {
       return Response.redirect(url.href, 308);
     }
 
+    const isSyncPage = /^\/(account|app)(\.html)?$/.test(url.pathname);
     const asset = await env.ASSETS.fetch(request);
     if (!asset.headers.get('content-type')?.includes('text/html')) return asset;
     let body = await asset.text();
-    try {
-      const releases = await getStableReleases();
-      body = updateReleaseLinks(body, releases, url.pathname.startsWith('/fa') ? 'fa' : 'en');
-    } catch (error) {
-      console.error('Live release refresh failed; serving bundled release links.', error);
+    if (!isSyncPage) {
+      try {
+        const releases = await getStableReleases();
+        body = updateReleaseLinks(body, releases, url.pathname.startsWith('/fa') ? 'fa' : 'en');
+      } catch (error) {
+        console.error('Live release refresh failed; serving bundled release links.', error);
+      }
     }
+
+    const connectSrc = isSyncPage
+      ? "'self' https: http://localhost:* http://127.0.0.1:*"
+      : "'self'";
 
     return new Response(request.method === 'HEAD' ? null : body, {
       status: asset.status,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-cache',
+        'Cache-Control': url.pathname.startsWith('/account') ? 'no-store' : 'no-cache',
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
         'X-Frame-Options': 'DENY',
         'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-        'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
+        'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ${connectSrc}; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; object-src 'none'`,
       },
     });
   },

@@ -70,9 +70,19 @@ mod tests {
     fn a_missing_folder_is_measured_on_its_nearest_existing_parent() {
         let directory = std::env::temp_dir();
         let deep = directory.join("rud-not-here").join("still-not");
-        assert_eq!(free_space(&deep), free_space(&directory));
+        let deep_free = free_space(&deep);
+        let dir_free = free_space(&directory);
         if cfg!(any(windows, unix)) {
-            assert!(free_space(&directory).unwrap() > 0);
+            let deep_bytes = deep_free.expect("deep missing path should resolve to parent");
+            let dir_bytes = dir_free.expect("temp dir free space should be readable");
+            assert!(dir_bytes > 0);
+            // Live CI runners can allocate or free a few blocks between back-to-back calls.
+            assert!(
+                deep_bytes.abs_diff(dir_bytes) <= 64 * 1024 * 1024,
+                "expected same filesystem free space: deep={deep_bytes}, dir={dir_bytes}"
+            );
+        } else {
+            assert_eq!(deep_free, dir_free);
         }
     }
 }

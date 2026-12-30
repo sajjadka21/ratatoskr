@@ -507,8 +507,9 @@ html[data-appearance="dark"] .availability {
   border-top: 1px solid var(--line);
 }
 
-/* iPhone / iOS PWA card */
-.ios-pwa-card {
+/* iPhone / iOS PWA & Telegram Bot cards */
+.ios-pwa-card,
+.telegram-bot-card {
   margin-top: 20px;
   padding: 24px 26px;
   border-radius: var(--radius-lg);
@@ -519,6 +520,32 @@ html[data-appearance="dark"] .availability {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
+}
+
+.telegram-bot-card {
+  margin-top: 14px;
+  border-color: color-mix(in srgb, #229ed9 32%, var(--line));
+}
+
+.telegram-bot-card .ios-pwa-heading svg {
+  color: #229ed9;
+}
+
+.tg-handle {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.telegram-bot-card .button-gold {
+  background: #229ed9;
+  color: #ffffff;
+  box-shadow: 0 10px 24px -10px rgba(34, 158, 217, 0.55);
+}
+
+.telegram-bot-card .button-gold:hover {
+  background: #1b8ec4;
+  box-shadow: 0 14px 28px -10px rgba(34, 158, 217, 0.65);
 }
 
 .ios-pwa-copy {
@@ -584,7 +611,8 @@ html[data-appearance="dark"] .availability {
 }
 
 @media (max-width: 780px) {
-  .ios-pwa-card {
+  .ios-pwa-card,
+  .telegram-bot-card {
     flex-direction: column;
     align-items: flex-start;
     padding: 20px;

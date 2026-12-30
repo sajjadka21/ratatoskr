@@ -3,102 +3,102 @@
   "repository": "sajjadka21/ratatoskr",
   "stage": "published-release",
   "release": {
-    "version": "1.4.0",
-    "androidVersion": "1.4.0",
-    "publishedAt": "2026-12-30T08:01:06Z",
-    "notesUrl": "https://github.com/sajjadka21/ratatoskr/releases/tag/v1.4.0",
-    "checksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/SHA256SUMS.txt",
-    "androidChecksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/SHA256SUMS.txt",
-    "linuxVersion": "1.4.0",
-    "linuxChecksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/SHA256SUMS.txt",
+    "version": "1.4.1",
+    "androidVersion": "1.4.1",
+    "publishedAt": "2026-12-30T08:58:55Z",
+    "notesUrl": "https://github.com/sajjadka21/ratatoskr/releases/tag/v1.4.1",
+    "checksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/SHA256SUMS.txt",
+    "androidChecksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/SHA256SUMS.txt",
+    "linuxVersion": "1.4.1",
+    "linuxChecksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/SHA256SUMS.txt",
     "downloads": [
       {
         "platform": "windows",
-        "version": "1.4.0",
+        "version": "1.4.1",
         "label": "Download for Windows",
         "labelFa": "دریافت نصب‌کنندهٔ ویندوز",
-        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr_1.4.0_x64-setup.exe",
-        "bytes": 62584185,
-        "sha256": "84cc777a0f923e21bb609392e9c0a5464a42444925e461f181bb316c503226f3"
+        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr_1.4.1_x64-setup.exe",
+        "bytes": 62577918,
+        "sha256": "cbe9a37ad92074f69a53af353f8a8b694c2e0f4043a9d281197613b7ac4a24fb"
       },
       {
         "platform": "windows",
-        "version": "1.4.0",
+        "version": "1.4.1",
         "label": "Portable version",
         "labelFa": "نسخهٔ قابل‌حمل",
-        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr-portable.zip",
-        "bytes": 76105804,
-        "sha256": "c8f558b490a54fb23288ca5307d404bbd387ebba3d40117f1c0f4257f12a5445"
+        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr-portable.zip",
+        "bytes": 76106213,
+        "sha256": "0ff7f8806d9db4af9d90588c65ac361198bfed91fe3810dab8bafe300fadb7b4"
       },
       {
         "platform": "windows",
-        "version": "1.4.0",
+        "version": "1.4.1",
         "label": "MSI installer",
         "labelFa": "نصب‌کنندهٔ MSI",
-        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr_1.4.0_x64_en-US.msi",
-        "bytes": 77058048,
-        "sha256": "83b90e324178fe958d97dda939871ca2299225fc958d1496762ccf17580657d7"
+        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr_1.4.1_x64_en-US.msi",
+        "bytes": 77070336,
+        "sha256": "be3eeef184e819e2f19832262fcba2d399bd26babe57d65fd466121a204f365e"
       },
       {
         "platform": "linux",
-        "version": "1.4.0",
+        "version": "1.4.1",
         "label": "Debian / Ubuntu (.deb)",
         "labelFa": "دبیان و اوبونتو (⁦.deb⁩)",
-        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr_1.4.0_amd64.deb",
-        "bytes": 95182180,
-        "sha256": "1fcd72eaa5be65dc87043dd860050717774020acf1ad4d7cdeabccdf0fa528cc"
+        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr_1.4.1_amd64.deb",
+        "bytes": 95184394,
+        "sha256": "a923c360a88ca40d4e4ff5d989294ec6b65b1d7696c6b1e2a1326bb8cdaa0870"
       },
       {
         "platform": "linux",
-        "version": "1.4.0",
+        "version": "1.4.1",
         "label": "Fedora / openSUSE (.rpm)",
         "labelFa": "فدورا و اوپن‌سوزه (⁦.rpm⁩)",
-        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr-1.4.0-1.x86_64.rpm",
-        "bytes": 95184418,
-        "sha256": "8ee51c920ff2ad144a12e107531366f58e7ba671cdfbb3c47325246df2d44be9"
+        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr-1.4.1-1.x86_64.rpm",
+        "bytes": 95187126,
+        "sha256": "f19095b4328ff32cd76fc250f8d7b57ccb08f321049ee5d281e2980bef95b55a"
       },
       {
         "platform": "linux",
-        "version": "1.4.0",
+        "version": "1.4.1",
         "label": "AppImage, any distribution",
         "labelFa": "AppImage، هر توزیع",
-        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr_1.4.0_amd64.AppImage",
-        "bytes": 169060856,
-        "sha256": "cb1a84ac1a7c9b7a8eee4ca52b75015c602aeaf52f35ee72aefdea16aa902e26"
+        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr_1.4.1_amd64.AppImage",
+        "bytes": 169064952,
+        "sha256": "4f1e5129ca5a8350eeebb99398086386820f1d520588124ce9274a456c1b0043"
       },
       {
         "platform": "linux",
-        "version": "1.4.0",
+        "version": "1.4.1",
         "label": "Archive (.tar.gz)",
         "labelFa": "فایل فشرده (⁦.tar.gz⁩)",
-        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr-1.4.0-linux-x86_64.tar.gz",
-        "bytes": 93873164,
-        "sha256": "cdf648f9977f11802f94c66c2c5cc82491460cf49ea8c18b0957c18c69f9a7bb"
+        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr-1.4.1-linux-x86_64.tar.gz",
+        "bytes": 93875712,
+        "sha256": "e0968441a81cc1ac5b9890b1aac6c2676ef4660060b0d3f24164518b61841812"
       },
       {
         "platform": "android",
-        "version": "1.4.0",
+        "version": "1.4.1",
         "label": "Download Android APK",
         "labelFa": "دریافت نسخهٔ اندروید",
-        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr-android.apk",
-        "bytes": 63969076,
-        "sha256": "005512474459aa51b7893615e5a10d96df23871efd8b62710a49e556aa32493c"
+        "url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr-android.apk",
+        "bytes": 63970012,
+        "sha256": "cd7d41ef8db2e7ee9fe83c23bf7b9034fd7127d09e138531ad0dc3837fb4e352"
       }
     ]
   },
   "preview": {
-    "version": "1.4.0",
-    "publishedAt": "2026-12-30T08:01:06Z",
-    "notesUrl": "https://github.com/sajjadka21/ratatoskr/releases/tag/v1.4.0",
-    "checksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/SHA256SUMS.txt",
-    "windowsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr_1.4.0_x64-setup.exe",
-    "androidUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr-android.apk",
-    "android32Url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr-android-armeabi-v7a.apk",
+    "version": "1.4.1",
+    "publishedAt": "2026-12-30T08:58:55Z",
+    "notesUrl": "https://github.com/sajjadka21/ratatoskr/releases/tag/v1.4.1",
+    "checksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/SHA256SUMS.txt",
+    "windowsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr_1.4.1_x64-setup.exe",
+    "androidUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr-android.apk",
+    "android32Url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/Ratatoskr-android-armeabi-v7a.apk",
     "androidScreenshots": true,
     "androidScreenshotVersion": "1.4.1",
     "androidUpgradeRestored": true,
     "stable": true,
-    "androidVersion": "1.4.0",
-    "androidChecksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/SHA256SUMS.txt"
+    "androidVersion": "1.4.1",
+    "androidChecksumsUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.1/SHA256SUMS.txt"
   }
 }

@@ -66,7 +66,7 @@ class FaithfulDesignTest {
                                 var intake by remember { mutableStateOf(false) }
                                 Surface(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars),color=androidx.compose.material3.MaterialTheme.colorScheme.background) {
                                     AbHome(AbHomeState(rows=rows),actions,onAdd={intake=true},onQuery={},onHistory={},onMenu={},onCategory={},categories=emptyList(),onSort={},onClipboard={},onSelection={})
-                                    if(intake)AbEnterUrl("https://example.com/design.zip",false,onClose={intake=false},onPaste={""},onDownload={_,_->true})
+                                    if(intake)AbEnterUrl("https://example.com/design.zip",false,onClose={intake=false},onPaste={""},onDownload={_,_,_->true})
                                 }
                             } }
                         },android.view.ViewGroup.LayoutParams(-1,-1))

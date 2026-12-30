@@ -133,7 +133,7 @@ if(config.siteUrl){
 await fs.writeFile(path.join(dist,'404.html'),'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,follow"><title>Page not found — Ratatoskr</title><link rel="icon" href="/assets/favicon.png" type="image/png"><link rel="stylesheet" href="/styles.css"></head><body><main class="wrap section"><h1>That path leads elsewhere.</h1><p>The page you’re looking for isn’t here.</p><a class="button button-gold" href="/">Return to Ratatoskr</a><p lang="fa" dir="rtl">این صفحه پیدا نشد. <a href="/fa/">بازگشت به صفحهٔ فارسی</a></p></main></body></html>');
 console.log('Built English + Persian static pages for '+(config.siteUrl||'a preview domain'));
 const releaseAssets={};
-for(const [name,type] of [['app.js','text/javascript; charset=utf-8'],['header.css','text/css; charset=utf-8'],['redesign.css','text/css; charset=utf-8'],['assets/hero-1.3.7-en.webp','image/webp'],['assets/hero-1.3.7-fa.webp','image/webp'],['assets/android-home-1.3.0.webp','image/webp'],['assets/android-settings-1.3.0.webp','image/webp']]){
+for(const [name,type] of [['app.js','text/javascript; charset=utf-8'],['header.css','text/css; charset=utf-8'],['redesign.css','text/css; charset=utf-8'],['assets/hero-1.3.7-en.webp','image/webp'],['assets/hero-1.3.7-fa.webp','image/webp'],['assets/android-home-1.4.1.webp','image/webp'],['assets/android-light-1.4.1.webp','image/webp'],['assets/android-settings-1.4.1.webp','image/webp']]){
  releaseAssets['/'+name]={type,base64:(await fs.readFile(path.join(dist,name))).toString('base64')};
 }
 await fs.writeFile(path.join(dist,'release-assets.json'),JSON.stringify(releaseAssets));

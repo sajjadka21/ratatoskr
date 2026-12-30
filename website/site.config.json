@@ -95,7 +95,7 @@
     "androidUrl": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr-android.apk",
     "android32Url": "https://github.com/sajjadka21/ratatoskr/releases/download/v1.4.0/Ratatoskr-android-armeabi-v7a.apk",
     "androidScreenshots": true,
-    "androidScreenshotVersion": "1.3.0",
+    "androidScreenshotVersion": "1.4.1",
     "androidUpgradeRestored": true,
     "stable": true,
     "androidVersion": "1.4.0",

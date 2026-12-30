@@ -51,7 +51,12 @@ Debian/Ubuntu), then `bash scripts/fetch-linux-tools.sh` and
 
 The landing site at https://ratatoskr.hivenest.ir lives in `website/`: a
 Cloudflare Worker with static assets that keeps download links current from
-GitHub Releases. `cd website && npm ci && npm run build` builds it,
+GitHub Releases. Guides: [Linux download manager](https://ratatoskr.hivenest.ir/linux-download-manager.html)
+([فارسی](https://ratatoskr.hivenest.ir/fa/linux-download-manager.html)),
+[Ratatoskr vs IDM](https://ratatoskr.hivenest.ir/idm-alternative.html)
+([فارسی](https://ratatoskr.hivenest.ir/fa/idm-alternative.html)),
+and the Telegram bot [`@ratatoskrdlbot`](https://t.me/ratatoskrdlbot).
+`cd website && npm ci && npm run build` builds it,
 `npm run preview` serves it locally and `npm run deploy` publishes it.
 
 ## Architecture

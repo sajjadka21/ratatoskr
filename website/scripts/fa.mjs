@@ -49,6 +49,8 @@ export default {
   "Open it from your Home Screen and sign in (optional) to test multi-device sync.": "برنامه را از صفحهٔ اصلی باز کن و در صورت نیاز برای تست لاگین و سینک بین دستگاه‌ها وارد شو.",
   "Prefer Telegram?": "ترجیح می‌دهی از تلگرام استفاده کنی؟",
   "Send a public link directly to our Telegram bot to grab files and media without installing anything.": "لینک عمومی را مستقیم برای ربات تلگرام ما بفرست و بدون نصب هیچ برنامه‌ای فایل و رسانه را دریافت کن.",
+  'href="/linux-download-manager.html">Linux guide</a>': 'href="/fa/linux-download-manager.html">راهنمای لینوکس</a>',
+  'href="/idm-alternative.html">vs IDM</a>': 'href="/fa/idm-alternative.html">مقایسه با IDM</a>',
   "Open Telegram Bot": "باز کردن ربات تلگرام",
   "Telegram Bot": "ربات تلگرام",
   "Open iPhone Web App": "باز کردن وب‌اپ آیفون",

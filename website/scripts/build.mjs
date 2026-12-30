@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import fa from './fa.mjs';
 import {releaseContent} from './release-content.mjs';
 import {previewContent} from './preview-content.mjs';
+import {GUIDES,renderGuidePage} from './guides.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const src=path.join(root,'src'),dist=path.join(root,'dist');
 const config=JSON.parse(await fs.readFile(path.join(root,'site.config.json'),'utf8'));
@@ -111,13 +112,23 @@ for(const [original,translation] of Object.entries(fa).sort((a,b)=>b[0].length-a
 persian=persian.replace(/(\/assets\/(?:hero-1\.3\.7|screen-[a-z-]+|sample-[a-z]+))-en\.webp/g,'$1-fa.webp');
 await fs.writeFile(path.join(dist,'index.html'),previewContent(releaseContent(en,config,'en',escape),config,'en',escape).replace('<!-- SITE_META -->',metadata('en')));
 await fs.mkdir(path.join(dist,'fa'),{recursive:true});await fs.writeFile(path.join(dist,'fa','index.html'),previewContent(releaseContent(persian,config,'fa',escape),config,'fa',escape).replace('<!-- SITE_META -->',metadata('fa')));
+for(const guide of GUIDES){
+ const ver=config.release.version||'1.4.0';
+ await fs.writeFile(path.join(dist,`${guide.slug}.html`),renderGuidePage({guide,lang:'en',siteUrl:config.siteUrl,version:ver,escape}));
+ await fs.writeFile(path.join(dist,'fa',`${guide.slug}.html`),renderGuidePage({guide,lang:'fa',siteUrl:config.siteUrl,version:ver,escape}));
+}
 await fs.writeFile(path.join(dist,'site-config.json'),JSON.stringify(config,null,2));
 await fs.writeFile(path.join(dist,'robots.txt'),'User-agent: *\nAllow: /\n'+(config.siteUrl?'Sitemap: '+config.siteUrl+'/sitemap.xml\n':''));
 if(config.siteUrl){
  const o=escape(config.siteUrl);
  const lastmod=config.release.publishedAt?config.release.publishedAt.slice(0,10):new Date().toISOString().slice(0,10);
  const hrefs=`<xhtml:link rel="alternate" hreflang="en" href="${o}/"/><xhtml:link rel="alternate" hreflang="fa" href="${o}/fa/"/><xhtml:link rel="alternate" hreflang="x-default" href="${o}/"/>`;
- await fs.writeFile(path.join(dist,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>${o}/</loc><lastmod>${lastmod}</lastmod>${hrefs}</url><url><loc>${o}/fa/</loc><lastmod>${lastmod}</lastmod>${hrefs}</url><url><loc>${o}/app.html</loc><lastmod>${lastmod}</lastmod></url><url><loc>${o}/account.html</loc><lastmod>${lastmod}</lastmod></url></urlset>`);
+ const guideUrls=GUIDES.flatMap(guide=>{
+  const en=`${o}/${guide.slug}.html`,fa=`${o}/fa/${guide.slug}.html`;
+  const gh=`<xhtml:link rel="alternate" hreflang="en" href="${en}"/><xhtml:link rel="alternate" hreflang="fa" href="${fa}"/><xhtml:link rel="alternate" hreflang="x-default" href="${en}"/>`;
+  return [`<url><loc>${en}</loc><lastmod>${lastmod}</lastmod>${gh}</url>`,`<url><loc>${fa}</loc><lastmod>${lastmod}</lastmod>${gh}</url>`];
+ }).join('');
+ await fs.writeFile(path.join(dist,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>${o}/</loc><lastmod>${lastmod}</lastmod>${hrefs}</url><url><loc>${o}/fa/</loc><lastmod>${lastmod}</lastmod>${hrefs}</url>${guideUrls}<url><loc>${o}/app.html</loc><lastmod>${lastmod}</lastmod></url><url><loc>${o}/account.html</loc><lastmod>${lastmod}</lastmod></url></urlset>`);
 }
 await fs.writeFile(path.join(dist,'404.html'),'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,follow"><title>Page not found — Ratatoskr</title><link rel="icon" href="/assets/favicon.png" type="image/png"><link rel="stylesheet" href="/styles.css"></head><body><main class="wrap section"><h1>That path leads elsewhere.</h1><p>The page you’re looking for isn’t here.</p><a class="button button-gold" href="/">Return to Ratatoskr</a><p lang="fa" dir="rtl">این صفحه پیدا نشد. <a href="/fa/">بازگشت به صفحهٔ فارسی</a></p></main></body></html>');
 console.log('Built English + Persian static pages for '+(config.siteUrl||'a preview domain'));

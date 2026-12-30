@@ -1,6 +1,6 @@
 ﻿# Ratatoskr
 
-A modern local-first download manager for Windows and Linux, Persian first and bilingual.
+A modern local-first download manager for Windows, Linux, and Android, with an installable iPhone/Web PWA — Persian first and bilingual.
 
 Named after Ratatoskr, the squirrel of Norse myth who runs up and down the
 world tree carrying messages between its top and its roots: this one brings
@@ -8,14 +8,37 @@ files down. The command-line tool is `tosk`.
 
 ## Current Status
 
-Windows release `1.0.0` builds from the Rust download engine and Tauri UI.
+Release `1.4.0` is published for **Windows**, **Linux**, **Android**, and **browser extensions** via GitHub Releases, plus an installable **iPhone / Web app (PWA)** and optional metadata-only sync service.
 Persistent tasks, queues, recovery, segmented/resumable transfers, adaptive
 connections, categories/rules, schedules, LinkGrabber inspection, browser
 handoff validation, media classification, and safety guards are implemented.
 
+## Android
+
+The Android companion lives in `android/` (Kotlin + Jetpack Compose, Android 8+).
+Release `1.4.0` ships `Ratatoskr-android.apk` (ARM64) and `Ratatoskr-android-armeabi-v7a.apk`
+with shared-link media downloads, named queues, full Persian/English localization,
+`network_security_config.xml` (HTTPS default), and optional cross-device sync from Settings.
+
+## iPhone / Web App (PWA)
+
+There is no App Store binary yet; iOS uses the installable Progressive Web App:
+
+1. Open `https://ratatoskr.hivenest.ir/app.html` in **Safari** on your iPhone.
+2. Tap **Share → Add to Home Screen**.
+3. Open it from your Home Screen and optionally sign in to sync safe metadata across devices.
+
+## Optional Multi-Device Sync
+
+`sync-worker/` provides an optional Cloudflare Workers + D1 sync backend
+(`https://ratatoskr-sync.sajjad-kazemi-edu.workers.dev`). Sign-in is strictly
+optional and only syncs safe metadata (`link`, `queue`, `category`, `rule`,
+`appearance`) — never downloaded files, cookies, passwords, authorization headers,
+or access tokens.
+
 ## Linux
 
-Release `1.3.6` adds Linux packages for any 64-bit distribution with
+Packages are built for any 64-bit distribution with
 WebKitGTK 4.1: `.deb` (Debian/Ubuntu/Mint), `.rpm` (Fedora/openSUSE/RHEL),
 an AppImage, and a plain `.tar.gz` archive that needs neither a package
 manager nor AppImage (`./install.sh` adds a menu entry for the current user).
@@ -75,8 +98,8 @@ npm run tauri -- build
 
 Outputs are written under `target/release/bundle/`:
 
-- `Ratatoskr_1.0.1_x64-setup.exe` (NSIS installer)
-- `Ratatoskr_1.0.1_x64_en-US.msi` (MSI installer)
+- `Ratatoskr_1.4.0_x64-setup.exe` (NSIS installer)
+- `Ratatoskr_1.4.0_x64_en-US.msi` (MSI installer)
 
 The installer carries the browser extension folder; release builds made with
 `scripts\release.cmd` also carry `dm-native-host.exe` and `tosk.exe`.

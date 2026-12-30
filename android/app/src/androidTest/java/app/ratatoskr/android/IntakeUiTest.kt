@@ -104,17 +104,29 @@ class IntakeUiTest {
         }
     }
     @Test fun schedulingOffersBothCalendarsAndNeverStartsWhileChoosing() {
-        prepare()
-        val url = "https://example.com/scheduled-${UUID.randomUUID()}.zip"
-        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java).putExtra(Intent.EXTRA_TEXT, url)).use {
-            compose.onNodeWithText(context.getString(R.string.more_options)).performScrollTo().performClick()
-            compose.onNodeWithText("Choose date and time").performScrollTo().performClick()
-            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Persian (Jalali)"))
-                .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
-            androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Gregorian"))
-                .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
-            capture("scheduling-calendar-local-review")
-            assertFalse(TaskStore.get(context).list().any { it.url == url })
+        val prefs = MobilePreferences(context)
+        val originalCalendar = prefs.calendarType
+        try {
+            for (calendar in listOf("gregorian", "persian")) {
+                prepare()
+                prefs.calendarType = calendar
+                val url = "https://example.com/scheduled-${UUID.randomUUID()}.zip"
+                ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java).putExtra(Intent.EXTRA_TEXT, url)).use {
+                    compose.onNodeWithText(context.getString(R.string.more_options)).performScrollTo().performClick()
+                    compose.onNodeWithText("Choose date and time").performScrollTo().performClick()
+                    val expected = if (calendar == "persian") {
+                        androidx.test.espresso.matcher.ViewMatchers.withText(R.string.calendar_persian)
+                    } else {
+                        androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
+                    }
+                    androidx.test.espresso.Espresso.onView(expected)
+                        .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
+                    capture("scheduling-calendar-$calendar-local-review")
+                    assertFalse(TaskStore.get(context).list().any { it.url == url })
+                }
+            }
+        } finally {
+            prefs.calendarType = originalCalendar
         }
     }
 }

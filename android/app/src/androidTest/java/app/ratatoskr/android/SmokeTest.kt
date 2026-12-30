@@ -122,11 +122,11 @@ class SmokeTest {
             screenshot("settings-light")
             assertEquals("light", MobilePreferences(context).mode)
             openAndDismissPlugins()
-            selectSetting(R.string.app_name, 3)
+            selectSetting(R.string.brand_theme, 3)
             assertEquals("frost-byte", MobilePreferences(context).brand)
             screenshot("settings-frost-byte")
             for ((position, brand) in listOf(0 to "midnight-arcane", 1 to "ember-forge", 2 to "forest-rune")) {
-                selectSetting(R.string.app_name, position)
+                selectSetting(R.string.brand_theme, position)
                 assertEquals(brand, MobilePreferences(context).brand)
                 openAndDismissPlugins()
                 screenshot("settings-$brand")
@@ -218,7 +218,7 @@ class SmokeTest {
     @Test fun theBrowserOpensFromTheHeader() {
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.onNodeWithContentDescription(context.getString(R.string.browser)).performClick()
-            onView(withText(R.string.download_page)).check(matches(isDisplayed()))
+            onView(withText(R.string.browser_download_page)).check(matches(isDisplayed()))
         }
     }
 }

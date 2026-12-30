@@ -129,7 +129,7 @@ fun AbHome(state: AbHomeState, actions: TaskActions, onAdd: () -> Unit, onQuery:
         }
         Box(Modifier.weight(1f)) {
             if (rows.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.empty_jobs), Modifier.padding(24.dp), color = colors.onSurfaceVariant) }
-            else LazyColumn(Modifier.fillMaxSize().semantics { contentDescription = "downloads-list" }, contentPadding = PaddingValues(bottom = 12.dp)) {
+            else LazyColumn(Modifier.fillMaxSize().semantics { contentDescription = "downloads-list" }, contentPadding = PaddingValues(bottom = 96.dp)) {
                 val ungrouped = rows.filter { it.task.groupName.isEmpty() }
                 rows.filter { it.task.groupName.isNotEmpty() }.groupBy { it.task.groupName }.forEach { (name, members) ->
                     item(key = "named-$name") {
@@ -285,7 +285,10 @@ private fun kindIcon(task:MobileTask):Int {
                 else LinearProgressIndicator(progress={fraction},modifier=Modifier.weight(1f).height(8.dp).clip(CircleShape),color=c.primary,trackColor=c.onSurfaceVariant.copy(alpha=.2f))
             }
             val parts=row.stats.split(" · ");val speed=parts.firstOrNull { it.endsWith("/s") }.orEmpty();val eta=parts.drop(1).firstOrNull { !it.endsWith("/s") }.orEmpty()
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(speed,fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant);Text(eta.ifEmpty { if(t.state!=TaskState.DOWNLOADING)MobileText.state(LocalContext.current,t) else "" },fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant) }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                Text(speed,fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant,style=MaterialTheme.typography.bodySmall.copy(textDirection=TextDirection.Ltr))
+                Text(eta.ifEmpty { if(t.state!=TaskState.DOWNLOADING)MobileText.state(LocalContext.current,t) else "" },fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant,style=MaterialTheme.typography.bodySmall.copy(textDirection=TextDirection.Content))
+            }
             Text(parts.firstOrNull().orEmpty(),Modifier.fillMaxWidth(),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant,textAlign=TextAlign.Start,style=MaterialTheme.typography.bodyMedium.copy(textDirection=TextDirection.Ltr))
         }
     }

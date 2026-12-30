@@ -31,7 +31,7 @@ class FaithfulDesignTest {
         InstrumentationRegistry.getInstrumentation().context.assets.open("design-review-thumbnail.png").use { input -> image.outputStream().use { input.copyTo(it) } }
         fun task(id:String,name:String,state:TaskState,size:Long)=MobileTask(id,"https://example.com/${android.net.Uri.encode(name)}",name,state,kind="file",totalBytes=size,fileName=name)
         return listOf(
-            TaskRow(task("review-video","Design course.mp4",TaskState.DOWNLOADING,1073741824).copy(progress=64,bytesDone=687194767,mime="video/mp4"),"640 MB / 1 GB · 8.4 MB/s · ۲ دقیقه باقی مانده","",thumbnail=android.net.Uri.fromFile(image).toString()),
+            TaskRow(task("review-video","Design course.mp4",TaskState.DOWNLOADING,1073741824).copy(progress=64,bytesDone=687194767,mime="video/mp4"),"640 MB / 1 GB · 8.4 MB/s · \u2067۲ دقیقه باقی مانده\u2069","",thumbnail=android.net.Uri.fromFile(image).toString()),
             TaskRow(task("review-archive","Android Studio.zip",TaskState.PAUSED,1073741824).copy(bytesDone=268435456,progress=25),"256 MB / 1 GB",""),
             TaskRow(task("review-document","Brand guidelines.pdf",TaskState.QUEUED,12582912),"12 MB",""),
             TaskRow(task("review-complete","Portfolio.pdf",TaskState.COMPLETED,18874368).copy(bytesDone=18874368),"18 MB",""))

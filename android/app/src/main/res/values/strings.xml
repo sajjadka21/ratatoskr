@@ -340,4 +340,5 @@
     <string name="sync_server_custom">استفاده از سرور شخصی (Self-hosted)</string>
     <string name="sync_server_url_hint">https://sync.example.com</string>
     <string name="sync_create_account_site">ساخت حساب در سایت</string>
+    <string name="brand_theme">تم برند</string>
 </resources>

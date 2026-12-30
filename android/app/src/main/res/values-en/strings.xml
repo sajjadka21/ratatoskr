@@ -339,4 +339,5 @@ Tap + to add a link.</string>
     <string name="sync_server_custom">Use my own server (Self-hosted)</string>
     <string name="sync_server_url_hint">https://sync.example.com</string>
     <string name="sync_create_account_site">Create account on site</string>
+    <string name="brand_theme">Brand theme</string>
 </resources>

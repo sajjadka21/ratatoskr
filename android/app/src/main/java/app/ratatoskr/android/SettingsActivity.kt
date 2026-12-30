@@ -102,7 +102,7 @@ class SettingsActivity : MobileActivity() {
             val modes = listOf("system", "light", "dark")
             choice(R.string.appearance, listOf(R.string.theme_system, R.string.theme_light, R.string.theme_dark).map { getString(it) }, modes.indexOf(prefs.mode).coerceAtLeast(0)) { prefs.mode = modes[it]; rebuildAfterSelection() }
             val brands = listOf("midnight-arcane", "ember-forge", "forest-rune", "frost-byte")
-            choice(R.string.app_name, listOf("Midnight Arcane", "Ember Forge", "Forest Rune", "Frost Byte"), brands.indexOf(prefs.brand).coerceAtLeast(0)) { prefs.brand = brands[it]; rebuildAfterSelection() }
+            choice(R.string.brand_theme, listOf("Midnight Arcane", "Ember Forge", "Forest Rune", "Frost Byte"), brands.indexOf(prefs.brand).coerceAtLeast(0)) { prefs.brand = brands[it]; rebuildAfterSelection() }
             val languages = listOf("", "fa", "en")
             choice(R.string.language, listOf(getString(R.string.theme_system), "فارسی", "English"), languages.indexOf(prefs.language).coerceAtLeast(0)) {
                 prefs.language = languages[it]; AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(prefs.language))

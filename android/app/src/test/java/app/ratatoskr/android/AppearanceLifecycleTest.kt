@@ -101,7 +101,7 @@ class AppearanceLifecycleTest {
         idle()
         assertTrue(activity.dark)
         assertEquals(2, spinner(activity, R.string.appearance).selectedItemPosition)
-        assertEquals(2, spinner(activity, R.string.app_name).selectedItemPosition)
+        assertEquals(2, spinner(activity, R.string.brand_theme).selectedItemPosition)
         assertSame("Initial spinner callbacks must not recreate the restored screen", activity, controller.get())
         assertPluginsUsable(activity)
     }
@@ -109,7 +109,7 @@ class AppearanceLifecycleTest {
     @Test fun duplicateAppearanceCallbackDoesNotRecreateAnUnchangedScreen() {
         val controller = settings()
         val activity = controller.get()
-        for (title in listOf(R.string.appearance, R.string.app_name, R.string.language)) {
+        for (title in listOf(R.string.appearance, R.string.brand_theme, R.string.language)) {
             val control = spinner(activity, title)
             // The first selection was delivered during layout; repeat the same
             // position as Android can do when restoring a spinner hierarchy.
@@ -129,10 +129,10 @@ class AppearanceLifecycleTest {
             assertEquals(mode == "dark", controller.get().dark)
             assertPluginsUsable(controller.get())
         }
-        spinner(controller.get(), R.string.app_name).setSelection(3); idle()
+        spinner(controller.get(), R.string.brand_theme).setSelection(3); idle()
         assertEquals("frost-byte", prefs.brand)
         controller.recreate().visible(); idle()
-        assertEquals(3, spinner(controller.get(), R.string.app_name).selectedItemPosition)
+        assertEquals(3, spinner(controller.get(), R.string.brand_theme).selectedItemPosition)
         assertPluginsUsable(controller.get())
     }
 
@@ -178,7 +178,7 @@ class AppearanceLifecycleTest {
         scroll().scrollTo(0, 400)
         val originalOffset = scroll().scrollY
         assertTrue("Fixture must start below the top of the settings page", originalOffset > 0)
-        spinner(controller.get(), R.string.app_name).setSelection(3)
+        spinner(controller.get(), R.string.brand_theme).setSelection(3)
         idle(); layout()
         assertEquals("frost-byte", prefs.brand)
         assertEquals("Changing appearance must keep the current settings position", originalOffset, scroll().scrollY)

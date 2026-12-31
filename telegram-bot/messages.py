@@ -1,15 +1,16 @@
-"""Bot texts. Persian for Persian-language users, English for everyone else."""
+"""Bot texts in every supported language; English for users of any other language."""
 
 FA = {
     "start": (
         "سلام! من ربات راتاتوسک هستم 🐿\n\n"
         "لینک یک ویدیو یا آهنگ را بفرستید (یوتیوب، اینستاگرام، اسپاتیفای، توییتر و بسیاری سایت‌های دیگر) "
         "تا کیفیتش را انتخاب کنید و فایل را برایتان بفرستم.\n\n"
-        "راهنما: /help · فرمت پیش‌فرض: /settings"
+        "راهنما: /help · فرمت پیش‌فرض: /settings · زبان: /language"
     ),
     "help": (
         "• لینک را بفرستید؛ کیفیت ویدیو یا «فقط صدا» را انتخاب کنید.\n"
         "• با /settings یک فرمت پیش‌فرض بگذارید تا هر بار پرسیده نشود.\n"
+        "• زبان ربات با /language عوض می‌شود.\n"
         "• ویدیوهای کوتاه‌تر از ۱۵ ثانیه را می‌توانید به صورت GIF هم بگیرید.\n"
         "• اسپاتیفای: آهنگ از روی نام و خواننده در یوتیوب پیدا و به صورت صدا فرستاده می‌شود "
         "(فایل خود اسپاتیفای نیست).\n"
@@ -36,6 +37,7 @@ FA = {
     "ask_btn": "❓ هر بار بپرس",
     "settings": "فرمت پیش‌فرض دانلود را انتخاب کنید. اگر لینکی این فرمت را نداشته باشد، باز هم پرسیده می‌شود.",
     "settings_saved": "ذخیره شد: {choice}\nتغییر با /settings",
+    "language": "زبان را انتخاب کنید:",
     "too_long": "این ویدیو از {minutes} دقیقه بلندتر است و دانلود نمی‌شود.",
     "downloading": "⏳ در حال دانلود…",
     "uploading": "⏳ در حال ارسال {size}… ({elapsed})",
@@ -62,17 +64,19 @@ FA = {
     "cmd_start": "شروع",
     "cmd_help": "راهنما",
     "cmd_settings": "فرمت پیش‌فرض دانلود",
+    "cmd_language": "زبان",
 }
 
 EN = {
     "start": (
         "Hi! I'm the Ratatosk bot 🐿\n\n"
         "Send me a link to a video or song (YouTube, Instagram, Spotify, Twitter and many more) "
-        "and choose the quality.\n\nHelp: /help · Default format: /settings"
+        "and choose the quality.\n\nHelp: /help · Default format: /settings · Language: /language"
     ),
     "help": (
         "• Send a link, then pick a video quality or audio only.\n"
         "• Set a default format with /settings so you are not asked each time.\n"
+        "• Change the bot's language with /language.\n"
         "• Videos shorter than 15 seconds can also be sent as a GIF.\n"
         "• Spotify: the song is found on YouTube by title and artist and sent as audio "
         "(it is not Spotify's own file).\n"
@@ -100,6 +104,7 @@ EN = {
     "ask_btn": "❓ Ask every time",
     "settings": "Choose your default download format. When a link does not have it, I will ask.",
     "settings_saved": "Saved: {choice}\nChange it with /settings",
+    "language": "Choose your language:",
     "too_long": "This video is longer than {minutes} minutes and will not be downloaded.",
     "downloading": "⏳ Downloading…",
     "uploading": "⏳ Sending {size}… ({elapsed})",
@@ -126,9 +131,82 @@ EN = {
     "cmd_start": "Start",
     "cmd_help": "Help",
     "cmd_settings": "Default download format",
+    "cmd_language": "Language",
 }
 
 
+RU = {
+    "start": (
+        "Привет! Я бот Ratatosk 🐿\n\n"
+        "Пришлите ссылку на видео или песню (YouTube, Instagram, Spotify, Twitter и многие другие сайты) "
+        "и выберите качество.\n\nСправка: /help · Формат по умолчанию: /settings · Язык: /language"
+    ),
+    "help": (
+        "• Пришлите ссылку и выберите качество видео или только звук.\n"
+        "• Задайте формат по умолчанию в /settings, чтобы бот не спрашивал каждый раз.\n"
+        "• Язык бота меняется в /language.\n"
+        "• Видео короче 15 секунд можно получить и как GIF.\n"
+        "• Spotify: песня ищется на YouTube по названию и исполнителю и отправляется как аудио "
+        "(это не файл самого Spotify).\n"
+        "• YouTube: если у видео есть субтитры, можно получить и файл субтитров (SRT).\n"
+        "• Instagram: только публичные посты и Reels.\n"
+        "• Пришлите прямую ссылку на файл, и я отправлю сам файл.\n"
+        "• Пришлите файл, и я дам ссылку на его скачивание (действует 3 дня; "
+        "потом кнопка под ссылкой выдаст новую).\n"
+        "• Файлы больше {limit} (лимит Telegram) приходят ссылкой на скачивание (действует 3 дня).\n"
+        "• Скачивайте только то, на что у вас есть права."
+    ),
+    "no_link": "Пришлите ссылку (http или https).",
+    "bad_link": "Эта ссылка не принята.",
+    "busy": "У вас уже идёт загрузка. Пожалуйста, подождите.",
+    "cooldown": "Попробуйте ещё раз через несколько секунд.",
+    "not_allowed": "Это закрытый бот.",
+    "checking": "⏳ Проверяю ссылку…",
+    "cannot_read": "Не удалось прочитать эту ссылку. Возможно, материал закрыт, удалён или доступен не во всех странах.",
+    "choose": "Выберите качество:",
+    "video_btn": "🎬 {height}p",
+    "best_btn": "🎬 Лучшее качество",
+    "audio_btn": "🎵 Только звук",
+    "gif_btn": "🎞 GIF",
+    "subs_btn": "📝 Субтитры",
+    "ask_btn": "❓ Спрашивать каждый раз",
+    "settings": "Выберите формат загрузки по умолчанию. Если у ссылки его нет, я спрошу.",
+    "settings_saved": "Сохранено: {choice}\nИзменить: /settings",
+    "language": "Выберите язык:",
+    "too_long": "Это видео длиннее {minutes} мин., поэтому оно не будет загружено.",
+    "downloading": "⏳ Скачиваю…",
+    "uploading": "⏳ Отправляю {size}… ({elapsed})",
+    "queued": "⏳ Ваше место в очереди на загрузку: {position}.",
+    "too_big": "Файл больше {limit}, а это мой предел загрузки. Попробуйте качество пониже.",
+    "file_too_big": "Файл больше {limit}, а это мой предел загрузки.",
+    "big_link": "Файл ({size}) слишком большой для Telegram, поэтому вот ссылка на скачивание:\n🔗 {url}\n\nСсылка действует до {expires}.",
+    "big_link_failed": "Файл ({size}) слишком большой для Telegram, а создать ссылку на скачивание не удалось. Попробуйте позже или выберите качество пониже.",
+    "failed": "Не удалось скачать.",
+    "expired": "Этот выбор устарел; пришлите ссылку ещё раз.",
+    "spotify_only_tracks": "Из Spotify поддерживаются только ссылки на треки.",
+    "spotify_found": "🎵 {name}\n(Звук найден на YouTube по названию; это не файл самого Spotify.)",
+    "spotify_none": "Не удалось прочитать данные этого трека.",
+    "source_off": "Загрузка с этого сайта временно отключена.",
+    "join_first": "Чтобы пользоваться ботом, сначала подпишитесь на эти каналы, затем нажмите «Я подписался(-ась)»:",
+    "joined_btn": "✅ Я подписался(-ась)",
+    "error": "Что-то пошло не так. Попробуйте ещё раз.",
+    "link_making": "⏳ Создаю ссылку на скачивание…",
+    "file_link": "🔗 {url}\n\nСсылка действует до {expires}; потом нажмите кнопку, чтобы получить новую.",
+    "link_again_btn": "🔄 Получить ссылку",
+    "link_too_big": "Файлы больше {limit} нельзя превратить в ссылку.",
+    "link_refused": "Telegram не дал боту скачать этот файл: он слишком большой.",
+    "link_unknown": "Этого файла у меня больше нет; пришлите его ещё раз.",
+    "cmd_start": "Начать",
+    "cmd_help": "Справка",
+    "cmd_settings": "Формат загрузки по умолчанию",
+    "cmd_language": "Язык",
+}
+
+TEXTS = {"en": EN, "fa": FA, "ru": RU}
+# Each name in its own language, so everyone can find theirs.
+LANGUAGES = {"en": "English", "fa": "فارسی", "ru": "Русский"}
+
+
 def text(language_code: str | None, key: str, **values) -> str:
-    table = FA if (language_code or "").lower().startswith("fa") else EN
+    table = TEXTS.get((language_code or "").split("-")[0].lower(), EN)
     return table[key].format(**values) if values else table[key]

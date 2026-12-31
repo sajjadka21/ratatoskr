@@ -255,7 +255,7 @@ def test_admin_buttons_ignore_non_admins_and_forged_data(tmp_path, monkeypatch):
 def test_admin_callbacks_never_catch_download_choices(tmp_path, monkeypatch):
     bot = load_bot(tmp_path, monkeypatch)
     for choice in (bot.Choice("video", 720), bot.Choice("audio"), bot.Choice("gif")):
-        assert not choice.encode("tok").startswith(("p:", "b:"))
+        assert not choice.encode("tok").startswith(("p:", "b:", "l:"))
 
 
 class FakeChatMessage:
@@ -885,3 +885,49 @@ def test_bots_run_together_and_a_rejected_token_stops_only_its_own_bot(tmp_path,
         assert "rejected every token" in str(error)
     else:
         raise AssertionError("expected an exit when no bot can run")
+
+
+def test_every_language_has_the_same_texts_and_placeholders():
+    from string import Formatter
+
+    from messages import EN, LANGUAGES, TEXTS
+
+    def fields(value):
+        return {name for _, name, _, _ in Formatter().parse(value) if name}
+
+    assert TEXTS.keys() == LANGUAGES.keys()
+    for table in TEXTS.values():
+        assert table.keys() == EN.keys()
+        assert all(fields(table[key]) == fields(EN[key]) for key in EN)
+
+
+def test_picked_language_wins_over_telegrams_and_persists(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    path = str(tmp_path / "users.sqlite3")
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(path))
+    query = FakeQuery("l:ru")
+    shown = []
+
+    async def edit_message_text(body, reply_markup=None):
+        shown.append((body, [b.text for b in reply_markup.inline_keyboard[0]]))
+
+    query.edit_message_text = edit_message_text
+    update = FakeUpdate(query)
+    assert bot.language(update) == "en"  # what Telegram reports, until a pick
+    asyncio.run(bot.on_language(update, FakeContext()))
+    assert shown == [(bot.text("ru", "start"), ["English", "فارسی", "✅ Русский"])]
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(path))  # after a restart
+    assert bot.language(update) == "ru"
+    assert bot.language(FakeUpdate(FakeQuery("x"), user_id=8)) == "en"
+
+    query.data = "l:xx"  # callback data is user input
+    asyncio.run(bot.on_language(update, FakeContext()))
+    assert len(shown) == 1 and bot.language(update) == "ru"
+
+
+def test_text_falls_back_to_english_for_unsupported_languages():
+    import bot
+
+    assert bot.text("ru-RU", "failed") == bot.text("ru", "failed") != bot.text("en", "failed")
+    assert bot.text("fa-IR", "failed") == bot.text("fa", "failed") != bot.text("en", "failed")
+    assert bot.text("de", "failed") == bot.text(None, "failed") == bot.text("en", "failed")

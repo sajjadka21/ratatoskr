@@ -75,7 +75,7 @@ from core import (
     subtitle_track,
     video_format,
 )
-from messages import text
+from messages import LANGUAGES, TEXTS, text
 from cache import MediaCache, UserStore, can_cache_media
 
 log = logging.getLogger("ratatosk-bot")
@@ -124,8 +124,9 @@ started_at = time.time()
 
 
 def language(update: Update) -> str | None:
+    """The language the user picked, else the one their Telegram app reports."""
     user = update.effective_user
-    return user.language_code if user else None
+    return (USER_STORE.language(user.id) or user.language_code) if user else None
 
 
 async def allowed(update: Update) -> bool:
@@ -142,7 +143,39 @@ async def allowed(update: Update) -> bool:
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if await allowed(update):
-        await update.message.reply_text(text(language(update), "start"))
+        lang = language(update)
+        await update.message.reply_text(text(lang, "start"), reply_markup=language_keyboard(lang))
+
+
+def language_keyboard(lang: str | None) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton(("✅ " if text(lang, "language") == text(code, "language") else "") + name, callback_data=f"l:{code}")
+        for code, name in LANGUAGES.items()
+    ]])
+
+
+async def language_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if await allowed(update):
+        lang = language(update)
+        await update.message.reply_text(text(lang, "language"), reply_markup=language_keyboard(lang))
+
+
+async def on_language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """A language button: save it and show the welcome message in that language."""
+    query = update.callback_query
+    await query.answer()
+    if not await allowed(update):
+        return
+    value = query.data[2:]
+    if value not in LANGUAGES:
+        return
+    USER_STORE.set_language(update.effective_user.id, value)
+    log.info("user %s set language %s", update.effective_user.id, value)
+    try:
+        await query.edit_message_text(text(value, "start"), reply_markup=language_keyboard(value))
+    except BadRequest as error:
+        if "not modified" not in str(error).lower():  # the language already shown
+            raise
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1406,8 +1439,8 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def set_commands(app: Application) -> None:
-    for lang in (None, "fa"):
-        commands = [BotCommand(c, text(lang, f"cmd_{c}")) for c in ("start", "help", "settings")]
+    for lang in (None, *TEXTS):  # None is the menu for every other language
+        commands = [BotCommand(c, text(lang, f"cmd_{c}")) for c in ("start", "help", "settings", "language")]
         try:
             await app.bot.set_my_commands(commands, language_code=lang)
         except Exception as error:  # noqa: BLE001 - the menu is optional
@@ -1459,7 +1492,9 @@ def build_app(token: str) -> Application:
     # Runs first; it lets the message through unless an admin is composing a broadcast.
     app.add_handler(MessageHandler(admin_only & ~filters.COMMAND, on_broadcast_draft), group=-1)
     app.add_handler(CommandHandler("settings", settings_menu, filters=private))
+    app.add_handler(CommandHandler("language", language_menu, filters=private))
     app.add_handler(CallbackQueryHandler(on_setting, pattern=r"^s:"))
+    app.add_handler(CallbackQueryHandler(on_language, pattern=r"^l:"))
     app.add_handler(CallbackQueryHandler(on_joined, pattern=r"^j:"))
     app.add_handler(CallbackQueryHandler(on_admin, pattern=r"^p:"))
     app.add_handler(CallbackQueryHandler(on_broadcast, pattern=r"^b:"))

@@ -62,6 +62,9 @@ class UserStore:
                 )
                 """
             )
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS user_languages (user_id INTEGER PRIMARY KEY, language TEXT NOT NULL)"
+            )
             # A file_id only works for the bot that received it, so every bot has its own rows.
             database.execute(
                 """
@@ -161,6 +164,16 @@ class UserStore:
                     """,
                     (user_id, value),
                 )
+
+    def language(self, user_id: int) -> str | None:
+        """The language picked with /language, or None."""
+        with connection(self.path) as database:
+            row = database.execute("SELECT language FROM user_languages WHERE user_id = ?", (user_id,)).fetchone()
+        return row[0] if row else None
+
+    def set_language(self, user_id: int, value: str) -> None:
+        with connection(self.path) as database:
+            database.execute("INSERT OR REPLACE INTO user_languages VALUES (?, ?)", (user_id, value))
 
     def record_download(self, source: str, ok: bool) -> None:
         column = "ok" if ok else "failed"

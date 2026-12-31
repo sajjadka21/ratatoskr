@@ -144,7 +144,7 @@ class UserStore:
         return {source: (ok, failed) for source, ok, failed in rows}
 
     def file_link(self, file_unique_id: str) -> dict | None:
-        """A file's cache-group copy and its latest temp.sh link, which may have expired."""
+        """A file's cache-group copy and its latest download link, which may have expired."""
         with connection(self.path) as database:
             database.row_factory = sqlite3.Row
             row = database.execute("SELECT * FROM file_links WHERE file_unique_id = ?", (file_unique_id,)).fetchone()

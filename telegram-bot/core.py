@@ -222,9 +222,10 @@ def clock(seconds: float) -> str:
     return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
 
 
-def progress_text(done: int, total: int | None, speed: float | None, eta: float | None) -> str:
+def progress_text(done: int, total: float | None, speed: float | None, eta: float | None) -> str:
     """A bar and percentage when the size is known, then size, speed and time
     left; whatever is unknown is left out."""
+    total = int(total or 0)  # yt-dlp's estimates are floats
     parts = [human_size(done) + (f" / {human_size(total)}" if total else "")]
     if speed:
         parts.append(f"{human_size(int(speed))}/s")

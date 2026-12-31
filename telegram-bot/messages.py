@@ -16,8 +16,8 @@ FA = {
         "• یوتیوب: اگر ویدیو زیرنویس داشته باشد، می‌توانید فایل زیرنویس (SRT) را هم بگیرید.\n"
         "• اینستاگرام: فقط پست‌ها و ریل‌های عمومی.\n"
         "• لینک مستقیم یک فایل را بفرستید تا خود فایل را بفرستم.\n"
-        "• یک فایل بفرستید تا لینک دانلودش را بگیرید (temp.sh، سه روز معتبر؛ بعد از آن با دکمه‌ی زیر لینک، لینک تازه بگیرید).\n"
-        "• فایل‌های بزرگ‌تر از {limit} به‌خاطر محدودیت تلگرام فرستاده نمی‌شوند؛ کیفیت پایین‌تر بخواهید.\n"
+        "• یک فایل بفرستید تا لینک دانلودش را بگیرید (سه روز معتبر؛ بعد از آن با دکمه‌ی زیر لینک، لینک تازه بگیرید).\n"
+        "• فایل‌های بزرگ‌تر از {limit} به‌خاطر محدودیت تلگرام به‌صورت لینک دانلود (سه روز معتبر) فرستاده می‌شوند.\n"
         "• فقط محتوایی را دانلود کنید که حق دانلودش را دارید."
     ),
     "no_link": "یک لینک (http یا https) بفرستید.",
@@ -40,8 +40,10 @@ FA = {
     "downloading": "⏳ در حال دانلود…",
     "uploading": "⏳ در حال ارسال {size}… ({elapsed})",
     "queued": "⏳ در صف دانلود هستید؛ نفر {position}.",
-    "too_big": "فایل بزرگ‌تر از {limit} است و تلگرام اجازه‌ی ارسالش را نمی‌دهد. کیفیت پایین‌تر را امتحان کنید.",
-    "file_too_big": "فایل بزرگ‌تر از {limit} است و تلگرام اجازه‌ی ارسالش را نمی‌دهد.",
+    "too_big": "فایل بزرگ‌تر از {limit} است و ربات نمی‌تواند آن را دانلود کند. کیفیت پایین‌تر را امتحان کنید.",
+    "file_too_big": "فایل بزرگ‌تر از {limit} است و ربات نمی‌تواند آن را دانلود کند.",
+    "big_link": "فایل ({size}) برای تلگرام بزرگ است؛ از این لینک دانلودش کنید:\n🔗 {url}\n\nاین لینک تا {expires} کار می‌کند.",
+    "big_link_failed": "فایل ({size}) برای تلگرام بزرگ است و ساخت لینک دانلود هم انجام نشد. کمی بعد یا با کیفیت پایین‌تر امتحان کنید.",
     "failed": "دانلود انجام نشد.",
     "expired": "این انتخاب منقضی شده؛ لینک را دوباره بفرستید.",
     "spotify_only_tracks": "فقط لینک آهنگ اسپاتیفای پشتیبانی می‌شود.",
@@ -55,6 +57,7 @@ FA = {
     "file_link": "🔗 {url}\n\nاین لینک تا {expires} کار می‌کند؛ بعد از آن با دکمه‌ی زیر لینک تازه بگیرید.",
     "link_again_btn": "🔄 دریافت لینک",
     "link_too_big": "فایل‌های بزرگ‌تر از {limit} را نمی‌توانم به لینک تبدیل کنم.",
+    "link_refused": "این فایل برای ربات بیش از حد بزرگ است و تلگرام اجازه‌ی دریافتش را نداد.",
     "link_unknown": "این فایل دیگر در دسترس نیست؛ دوباره بفرستیدش.",
     "cmd_start": "شروع",
     "cmd_help": "راهنما",
@@ -76,9 +79,9 @@ EN = {
         "• YouTube: when a video has subtitles, you can also get the subtitle file (SRT).\n"
         "• Instagram: public posts and reels only.\n"
         "• Send a direct link to a file and I will send you the file itself.\n"
-        "• Send a file and I will give you a download link to it (temp.sh, valid for 3 days; "
+        "• Send a file and I will give you a download link to it (valid for 3 days; "
         "after that, the button under the link gets a new one).\n"
-        "• Files over {limit} cannot be sent because of Telegram's limit; choose a lower quality.\n"
+        "• Files over {limit}, Telegram's limit, come as a download link (valid for 3 days).\n"
         "• Only download what you have the right to download."
     ),
     "no_link": "Send a link (http or https).",
@@ -101,8 +104,10 @@ EN = {
     "downloading": "⏳ Downloading…",
     "uploading": "⏳ Sending {size}… ({elapsed})",
     "queued": "⏳ You are number {position} in the download queue.",
-    "too_big": "The file is larger than {limit}, which Telegram does not allow. Try a lower quality.",
-    "file_too_big": "The file is larger than {limit}, which Telegram does not allow.",
+    "too_big": "The file is larger than {limit}, the most I can download. Try a lower quality.",
+    "file_too_big": "The file is larger than {limit}, the most I can download.",
+    "big_link": "The file ({size}) is too big for Telegram, so here is a download link:\n🔗 {url}\n\nThis link works until {expires}.",
+    "big_link_failed": "The file ({size}) is too big for Telegram, and making a download link failed. Try again later or pick a lower quality.",
     "failed": "The download failed.",
     "expired": "That choice expired; send the link again.",
     "spotify_only_tracks": "Only Spotify track links are supported.",
@@ -116,6 +121,7 @@ EN = {
     "file_link": "🔗 {url}\n\nThis link works until {expires}; after that, tap the button for a new one.",
     "link_again_btn": "🔄 Get the link",
     "link_too_big": "Files over {limit} cannot be turned into a link.",
+    "link_refused": "Telegram did not let the bot fetch this file because it is too big.",
     "link_unknown": "I no longer have this file; please send it again.",
     "cmd_start": "Start",
     "cmd_help": "Help",

@@ -483,11 +483,68 @@ def test_web_pages_go_on_to_yt_dlp(tmp_path, monkeypatch):
     assert send(bot)[0] is False
 
 
-def test_direct_file_over_the_limit_is_refused_even_without_a_length(tmp_path, monkeypatch):
+def test_direct_file_too_big_for_telegram_becomes_a_link(tmp_path, monkeypatch):
     import httpx
 
     bot = load_bot(tmp_path, monkeypatch)
     monkeypatch.setattr(bot, "UPLOAD_LIMIT", 10)
+    monkeypatch.setattr(bot, "upload_file", lambda path, progress=None: f"https://temp.sh/x/{path.name}")
+    monkeypatch.setattr(bot, "XLGL_API_KEY", None)
+    serve(bot, monkeypatch, lambda r: httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"x" * 16))
+    handled, documents, note = send(bot)
+    assert handled and not documents and not note.deleted and "https://temp.sh/x/report.pdf" in note.edits[-1]
+
+
+def test_download_too_big_for_telegram_becomes_a_link_or_says_why_not(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "UPLOAD_LIMIT", 10)
+    monkeypatch.setattr(bot, "MEDIA_CACHE", None)
+    monkeypatch.setattr(bot, "XLGL_API_KEY", None)
+    recorded = []
+    monkeypatch.setattr(bot, "record_download", lambda source, ok: recorded.append((source, ok)))
+
+    def fake_download(target, choice, directory, subtitles, progress):
+        path = bot.Path(directory) / "clip.mp4"
+        path.write_bytes(b"x" * 16)
+        return path
+
+    def broken(path, progress=None):
+        raise RuntimeError("500 Internal Server Error")
+
+    monkeypatch.setattr(bot, "download", fake_download)
+    entry = {"identity": "Youtube:1", "target": "https://youtu.be/1", "source": "youtube", "title": "clip"}
+    for upload, expected in ((lambda path, progress=None: "https://temp.sh/x/clip.mp4", "https://temp.sh/x/clip.mp4"), (broken, "link failed")):
+        monkeypatch.setattr(bot, "upload_file", upload)
+        note = FileNote()
+        asyncio.run(bot.deliver(FakeContext(), 7, "en", entry, bot.Choice("video", 720), note))
+        assert expected in note.edits[-1] and not note.deleted and 7 not in bot.busy_users
+    assert recorded == [("youtube", True), ("youtube", False)]
+
+
+def test_link_limit_leaves_room_to_merge(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    mb = 1024 * 1024
+    for free, expected in ((1000 * mb, 400 * mb), (10**15, bot.LINK_LIMIT), (0, bot.UPLOAD_LIMIT)):
+        monkeypatch.setattr(bot.shutil, "disk_usage", lambda path, free=free: type("U", (), {"free": free})())
+        assert bot.link_limit(str(tmp_path)) == expected
+
+
+def test_a_broken_status_never_fails_the_job(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+
+    async def job():
+        async with bot.showing(FileNote(), lambda: 1 / 0):
+            await asyncio.sleep(0.01)
+        return "done"
+
+    assert asyncio.run(job()) == "done"
+
+
+def test_direct_file_over_the_limit_is_refused_even_without_a_length(tmp_path, monkeypatch):
+    import httpx
+
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "link_limit", lambda directory: 10)
 
     async def chunks():
         yield b"x" * 8
@@ -543,7 +600,7 @@ def test_file_link_is_uploaded_reused_and_renewed_from_the_cache_group(tmp_path,
     monkeypatch.setattr(bot, "CACHE_CHAT_ID", -100)
     monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
     uploads = []
-    monkeypatch.setattr(bot, "upload_temp_sh", lambda path, progress=None: uploads.append(path.read_bytes()) or f"https://temp.sh/{len(uploads)}/a.pdf")
+    monkeypatch.setattr(bot, "upload_file", lambda path, progress=None: uploads.append(path.read_bytes()) or f"https://temp.sh/{len(uploads)}/a.pdf")
     context = FakeContext()
     context.bot = LinkBot()
 
@@ -568,6 +625,23 @@ def test_file_link_is_uploaded_reused_and_renewed_from_the_cache_group(tmp_path,
     note = FileNote()
     asyncio.run(bot.send_file_link(context, 7, "en", "nope", note))
     assert note.edits == [bot.text("en", "link_unknown")]
+
+
+def test_link_limit_defaults_to_4_gb_and_telegrams_own_refusal_is_explained(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    assert bot.human_size(bot.LINK_LIMIT) == "4.0 GB"
+    monkeypatch.setattr(bot, "CACHE_CHAT_ID", None)
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+
+    class CloudBot:
+        async def get_file(self, file_id):
+            raise bot.BadRequest("File is too big")
+
+    context, note = FakeContext(), FileNote()
+    context.bot = CloudBot()
+    asyncio.run(bot.send_file_link(context, 7, "en", "u1", note, LinkMessage(7, 1, "user-fid")))
+    assert note.edits[-1] == bot.text("en", "link_refused")
+    assert bot.USER_STORE.file_link("u1") is None and 7 not in bot.busy_users
 
 
 def test_queued_jobs_see_their_place_and_run_in_order(tmp_path, monkeypatch):
@@ -608,7 +682,7 @@ def test_download_status_adds_progress_once_bytes_arrive(tmp_path, monkeypatch):
     assert status.endswith("▰▰▰▰▰▱▱▱▱▱ 50%\n512 B / 1.0 KB · ⏱ 0:01")
 
 
-def test_temp_sh_upload_reports_progress_and_sends_the_whole_file(tmp_path, monkeypatch):
+def test_upload_reports_progress_and_sends_the_whole_file(tmp_path, monkeypatch):
     bot = load_bot(tmp_path, monkeypatch)
     path = tmp_path / "clip.bin"
     path.write_bytes(b"x" * 300_000)
@@ -616,18 +690,59 @@ def test_temp_sh_upload_reports_progress_and_sends_the_whole_file(tmp_path, monk
 
     def handler(request):
         sent["body"] = request.read()
-        return bot.httpx.Response(200, text="https://temp.sh/abc/clip.bin")
+        return bot.httpx.Response(200, text="https://litter.catbox.moe/abc.bin")
 
     client = bot.httpx.Client(transport=bot.httpx.MockTransport(handler))
     monkeypatch.setattr(bot.httpx, "post", lambda url, proxy=None, **kwargs: client.post(url, **kwargs))
     progress = {}
-    assert bot.upload_temp_sh(path, progress) == "https://temp.sh/abc/clip.bin"
+    assert bot.upload_file(path, progress) == "https://litter.catbox.moe/abc.bin"
     assert sent["body"].count(b"x") == 300_000
     assert progress["downloaded_bytes"] == progress["total_bytes"] == 300_000
     assert bot.download_status("en", progress, "link_making").startswith(bot.text("en", "link_making") + "\n▰▰▰▰▰▰▰▰▰▰ 100%")
 
 
-def test_temp_sh_links_are_shortened_only_with_a_key_and_while_on(tmp_path, monkeypatch):
+def test_upload_falls_back_to_the_next_host(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    path = tmp_path / "ویدیو.bin"
+    path.write_bytes(b"x" * 1000)
+    litterbox, gofile = "litterbox.catbox.moe", "upload.gofile.io"
+    asked, answers = [], {
+        litterbox: bot.httpx.Response(200, text="https://litter.catbox.moe/abc.bin"),
+        gofile: bot.httpx.Response(200, json={"status": "ok", "data": {"downloadPage": "https://gofile.io/d/Xy12"}}),
+    }
+
+    def handler(request):
+        body = request.read()
+        asked.append(request.url.host)
+        assert body.count(b"x" * 1000) == 1
+        if request.url.host == litterbox:
+            assert b'name="fileToUpload"' in body and b'name="time"\r\n\r\n72h\r\n' in body
+            assert b'filename="file.bin"' in body  # it rejects names that are not ASCII
+        else:
+            assert "ویدیو.bin".encode() in body
+        return answers[request.url.host]
+
+    client = bot.httpx.Client(transport=bot.httpx.MockTransport(handler))
+    monkeypatch.setattr(bot.httpx, "post", lambda url, proxy=None, **kwargs: client.post(url, **kwargs))
+    assert bot.upload_file(path) == "https://litter.catbox.moe/abc.bin" and asked == [litterbox]
+    for refusal in (bot.httpx.Response(500), bot.httpx.Response(200, text="File type not allowed")):
+        answers[litterbox] = refusal
+        asked.clear()
+        assert bot.upload_file(path) == "https://gofile.io/d/Xy12" and asked == [litterbox, gofile]
+    limited = list(bot.FILE_HOSTS["Litterbox"])
+    limited[3] = 999  # over its limit: not even asked
+    monkeypatch.setitem(bot.FILE_HOSTS, "Litterbox", limited)
+    answers[gofile] = bot.httpx.Response(503)
+    asked.clear()
+    try:
+        bot.upload_file(path)
+    except RuntimeError as error:
+        assert "no file host" in str(error) and asked == [gofile]
+    else:
+        raise AssertionError("expected a failure")
+
+
+def test_links_are_shortened_only_with_a_key_and_while_on(tmp_path, monkeypatch):
     bot = load_bot(tmp_path, monkeypatch)
     monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True})
     asked = []

@@ -13,6 +13,7 @@ import io
 import logging
 import mimetypes
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -95,7 +96,7 @@ COOKIES_FILE = os.environ.get("COOKIES_FILE") or None
 # Optional: send all traffic (Telegram, sites, Spotify) through this proxy,
 # e.g. http://host:3128 or socks5://host:1080.
 PROXY_URL = os.environ.get("PROXY_URL") or None
-# Optional: an xl.gl API token; temp.sh links are then shortened (admins can turn it off).
+# Optional: an xl.gl API token; download links are then shortened (admins can turn it off).
 XLGL_API_KEY = os.environ.get("XLGL_API_KEY") or None
 ADMINS = {
     int(value) for value in os.environ.get("ADMIN_USER_IDS", "").replace(" ", "").split(",") if value
@@ -198,7 +199,7 @@ async def missing_sponsors(context: ContextTypes.DEFAULT_TYPE, user_id: int) -> 
 
 
 class TooBig(Exception):
-    """yt-dlp skipped the file because it is over the upload limit."""
+    """The file is over link_limit(), given as the argument."""
 
 
 class YtdlpLogger:
@@ -408,13 +409,13 @@ async def showing(note, render):
     async def refresh() -> None:
         shown = None
         while True:
-            body = render()
-            if body != shown:
-                try:
+            try:
+                body = render()
+                if body != shown:
                     await note.edit_text(body)
                     shown = body
-                except TelegramError as error:  # progress is best effort
-                    log.debug("status update failed: %s", error)
+            except Exception as error:  # noqa: BLE001 - progress is best effort
+                log.debug("status update failed: %s", error)
             await asyncio.sleep(PROGRESS_SECONDS)
 
     task = asyncio.create_task(refresh())
@@ -511,8 +512,9 @@ async def send_direct_file(context: ContextTypes.DEFAULT_TYPE, user_id: int, lan
                         return False
                     found = True
                     size = int(response.headers.get("content-length") or 0)
-                    if size > UPLOAD_LIMIT:
-                        raise TooBig()
+                    limit = link_limit(directory)
+                    if size > limit:
+                        raise TooBig(limit)
                     if not has_slot:
                         has_slot = True
                         queued = download_slots.locked()
@@ -530,13 +532,16 @@ async def send_direct_file(context: ContextTypes.DEFAULT_TYPE, user_id: int, lan
                         with path.open("wb") as handle:
                             async for chunk in response.aiter_bytes():
                                 written += len(chunk)
-                                if written > UPLOAD_LIMIT:  # Content-Length can be missing or wrong
-                                    raise TooBig()
+                                if written > limit:  # Content-Length can be missing or wrong
+                                    raise TooBig(limit)
                                 handle.write(chunk)
                                 track(progress, written, size, started)
                     break
             else:
                 return False  # too many redirects; let yt-dlp have a go
+        if written > UPLOAD_LIMIT:
+            record_download(source_of(url), await send_as_link(note, lang, path))
+            return True
         async with showing(note, upload_status(lang, path)):
             with path.open("rb") as handle:
                 await context.bot.send_document(chat_id=note.chat_id, document=handle, filename=path.name)
@@ -546,10 +551,10 @@ async def send_direct_file(context: ContextTypes.DEFAULT_TYPE, user_id: int, lan
     except BadLink as error:
         log.info("rejected %s: redirect to a non-public address %s", url, error)
         await note.edit_text(text(lang, "bad_link"))
-    except TooBig:
-        log.info("direct file %s is over the upload limit", url)
+    except TooBig as error:
+        log.info("direct file %s is over the link limit", url)
         record_download(source_of(url), False)
-        await note.edit_text(text(lang, "file_too_big", limit=human_size(UPLOAD_LIMIT)))
+        await note.edit_text(text(lang, "file_too_big", limit=human_size(error.args[0])))
     except Exception as error:  # noqa: BLE001
         if not found:
             log.debug("direct file check of %s failed: %r", url, error)
@@ -567,11 +572,25 @@ async def send_direct_file(context: ContextTypes.DEFAULT_TYPE, user_id: int, lan
     return True
 
 
-TEMP_SH_SECONDS = 3 * 86400  # temp.sh deletes uploads after three days
+LINK_SECONDS = 3 * 86400  # Litterbox is asked to keep files this long; Gofile keeps them longer
+# Tried in order: host -> (upload address, file field, other fields, largest file or None, start of its links).
+FILE_HOSTS = {
+    "Litterbox": (
+        "https://litterbox.catbox.moe/resources/internals/api.php", "fileToUpload",
+        {"reqtype": "fileupload", "time": f"{LINK_SECONDS // 3600}h"}, 1000**3, "https://litter.catbox.moe/",
+    ),
+    "Gofile": ("https://upload.gofile.io/uploadfile", "file", {}, None, "https://gofile.io/d/"),
+}
 LINK_MARGIN = 3600  # a link about to expire is renewed instead of handed out
-# Bots may download 20 MB through Telegram's servers, 2 GB through a local Bot API server.
-DOWNLOAD_LIMIT = (2000 if os.environ.get("BOT_API_URL") else 20) * 1024 * 1024
+LINK_LIMIT = int(os.environ.get("LINK_LIMIT_MB", "4096")) * 1024 * 1024
+CLOUD_API_LIMIT = 20 * 1024 * 1024  # Telegram's own cap on bot downloads without a local Bot API server
 FILES = filters.Document.ALL | filters.VIDEO | filters.AUDIO | filters.PHOTO | filters.VOICE | filters.ANIMATION
+
+
+def link_limit(directory: str) -> int:
+    """The largest file to download into `directory`; over UPLOAD_LIMIT it goes out as a link.
+    Merging needs room for the video and audio twice, hence 40% of the free space."""
+    return max(UPLOAD_LIMIT, min(LINK_LIMIT, shutil.disk_usage(directory).free * 2 // 5))
 
 
 def attachment_of(message):
@@ -585,17 +604,33 @@ def attachment_name(attachment) -> str:
     return safe_filename(getattr(attachment, "file_name", None) or f"{attachment.file_unique_id}{extension}")
 
 
-def upload_temp_sh(path: Path, progress: dict | None = None) -> str:
+def upload_to(host: str, path: Path, progress: dict) -> str:
+    endpoint, field, fields, max_size, link_start = FILE_HOSTS[host]
+    if max_size and path.stat().st_size > max_size:
+        raise RuntimeError(f"file is over its {human_size(max_size)} limit")
+    # Litterbox answers 500 to names that are not ASCII, and renames every file anyway.
+    name = f"file{path.suffix}" if host == "Litterbox" else path.name
     # httpx streams the file in chunks, so the bytes read are the bytes sent.
-    with CountingFile(path, {} if progress is None else progress) as handle:
-        response = httpx.post(
-            "https://temp.sh/upload", files={"file": (path.name, handle)}, proxy=PROXY_URL, timeout=600
-        )
+    with CountingFile(path, progress) as handle:
+        response = httpx.post(endpoint, data=fields, files={field: (name, handle)}, proxy=PROXY_URL, timeout=600)
     response.raise_for_status()
-    url = response.text.strip()
-    if not url.startswith("https://temp.sh/"):
-        raise RuntimeError(f"unexpected temp.sh answer: {url[:100]!r}")
-    return url
+    link = re.search(re.escape(link_start) + r"[\w./-]+", response.text)  # plain text or inside JSON
+    if not link:
+        raise RuntimeError(f"no link in its answer: {response.text[:100]!r}")
+    return link.group(0)
+
+
+def upload_file(path: Path, progress: dict | None = None) -> str:
+    """A download link from the first of FILE_HOSTS that takes the file."""
+    for host in FILE_HOSTS:
+        try:
+            url = upload_to(host, path, {} if progress is None else progress)
+        except Exception as error:  # noqa: BLE001 - the next host may work
+            log.warning("%s upload of %s failed: %s", host, path.name, error)
+        else:
+            log.info("uploaded %s to %s", path.name, host)
+            return url
+    raise RuntimeError("no file host took the file")
 
 
 def shorten(url: str) -> str:
@@ -614,8 +649,35 @@ def shorten(url: str) -> str:
     return url
 
 
+async def temp_link(note, lang: str | None, path: Path) -> tuple[str, int]:
+    """Upload `path` to a file host, showing progress in `note`: the link and when it expires."""
+    progress: dict = {}
+    async with showing(note, partial(download_status, lang, progress, "link_making")):
+        url = await asyncio.to_thread(upload_file, path, progress)
+    return url, int(time.time()) + LINK_SECONDS
+
+
+def expiry_text(expires_at: int) -> str:
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(expires_at))
+
+
+async def send_as_link(note, lang: str | None, path: Path) -> bool:
+    """Turn `note` into a download link to a file too big for Telegram. False when every host fails."""
+    size = human_size(path.stat().st_size)
+    try:
+        url, expires_at = await temp_link(note, lang, path)
+    except Exception as error:  # noqa: BLE001
+        log.warning("making a link to %s (%s) failed: %s", path.name, size, error, exc_info=log.isEnabledFor(logging.DEBUG))
+        await note.edit_text(text(lang, "big_link_failed", size=size))
+        return False
+    url = await asyncio.to_thread(shorten, url)
+    await note.edit_text(text(lang, "big_link", size=size, url=url, expires=expiry_text(expires_at)))
+    log.info("sent %s (%s) as a download link", path.name, size)
+    return True
+
+
 async def on_file(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """A file sent to the bot: answer with a temp.sh link to it."""
+    """A file sent to the bot: answer with a download link to it."""
     if not await allowed(update) or not update.message:
         return
     lang = language(update)
@@ -625,8 +687,8 @@ async def on_file(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     attachment = attachment_of(update.message)
     log.info("user %s sent file %s (%s)", user_id, attachment.file_unique_id, human_size(attachment.file_size or 0))
-    if (attachment.file_size or 0) > DOWNLOAD_LIMIT:
-        await update.message.reply_text(text(lang, "link_too_big", limit=human_size(DOWNLOAD_LIMIT)))
+    if (attachment.file_size or 0) > LINK_LIMIT:
+        await update.message.reply_text(text(lang, "link_too_big", limit=human_size(LINK_LIMIT)))
         return
     note = await update.message.reply_text(text(lang, "link_making"))
     await send_file_link(context, user_id, lang, attachment.file_unique_id, note, update.message)
@@ -648,7 +710,7 @@ async def on_file_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def send_file_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: str | None, unique_id: str, note, message=None) -> None:
-    """Show a working temp.sh link to the file in `note`. A new file is first
+    """Show a working download link to the file in `note`. A new file is first
     forwarded to the cache group, the copy it is fetched from again once its link expires."""
     busy_users.add(user_id)
     directory = tempfile.mkdtemp(prefix="ratatosk-")
@@ -678,14 +740,11 @@ async def send_file_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang:
             path = Path(directory) / row["file_name"]
             file = await context.bot.get_file(row["file_id"])
             await file.download_to_drive(path)
-            progress: dict = {}
-            async with showing(note, partial(download_status, lang, progress, "link_making")):
-                row["url"] = await asyncio.to_thread(upload_temp_sh, path, progress)
-            row["expires_at"] = int(time.time()) + TEMP_SH_SECONDS
+            row["url"], row["expires_at"] = await temp_link(note, lang, path)
             USER_STORE.put_file_link(unique_id, row["chat_id"], row["message_id"], row["file_id"],
                                      row["file_name"], row["url"], row["expires_at"])
-            log.info("file %s uploaded to temp.sh (%s)", unique_id, human_size(path.stat().st_size))
-        expires = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(row["expires_at"]))
+            log.info("file %s turned into a link (%s)", unique_id, human_size(path.stat().st_size))
+        expires = expiry_text(row["expires_at"])
         again = InlineKeyboardMarkup([[InlineKeyboardButton(text(lang, "link_again_btn"), callback_data=f"f:{unique_id}")]])
         try:
             url = await asyncio.to_thread(shorten, row["url"])
@@ -695,8 +754,9 @@ async def send_file_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang:
                 raise
     except Exception as error:  # noqa: BLE001
         log.warning("file link for %s failed: %s", unique_id, error, exc_info=log.isEnabledFor(logging.DEBUG))
+        refused = isinstance(error, BadRequest) and "file is too big" in str(error).lower()
         try:
-            await note.edit_text(text(lang, "failed"))
+            await note.edit_text(text(lang, "link_refused" if refused else "failed"))
         except Exception:  # noqa: BLE001
             pass
     finally:
@@ -719,7 +779,8 @@ def download(
     target: str, choice: Choice, directory: str, subtitles: tuple[str, bool] | None = None, progress: dict | None = None
 ) -> Path:
     options = base_options(directory)
-    options["max_filesize"] = UPLOAD_LIMIT
+    limit = link_limit(directory)
+    options["max_filesize"] = limit
     if progress is not None:
         options["progress_hooks"] = [progress.update]  # runs in the download thread; the bot reads it
     if choice.kind == "subs":
@@ -742,7 +803,7 @@ def download(
     with yt_dlp.YoutubeDL(options) as ydl:
         ydl.extract_info(target, download=True)
     if options["logger"].too_big:  # a merge may leave only the other half behind
-        raise TooBig()
+        raise TooBig(limit)
     files = sorted(Path(directory).iterdir(), key=lambda p: p.stat().st_size, reverse=True)
     log.debug("download folder holds %s", [(f.name, f.stat().st_size) for f in files])
     files = [f for f in files if f.suffix not in (".part", ".ytdl", ".json")]
@@ -877,10 +938,10 @@ async def deliver(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: str | 
                     path = await asyncio.to_thread(
                         download, entry["target"], choice, directory, entry.get("subtitles"), progress
                     )
-            except TooBig:
-                log.info("%s is over the upload limit for %s", entry["target"], choice)
+            except TooBig as error:
+                log.info("%s is over the link limit for %s", entry["target"], choice)
                 record_download(entry["source"], False)
-                await note.edit_text(text(lang, "too_big", limit=human_size(UPLOAD_LIMIT)))
+                await note.edit_text(text(lang, "too_big", limit=human_size(error.args[0])))
                 return
             except Exception as error:  # noqa: BLE001
                 log.warning("download of %s failed: %s", entry["target"], error, exc_info=log.isEnabledFor(logging.DEBUG))
@@ -888,9 +949,8 @@ async def deliver(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: str | 
                 await note.edit_text(text(lang, "failed"))
                 return
             if path.stat().st_size > UPLOAD_LIMIT:
-                log.info("%s is %s, over the upload limit", path.name, human_size(path.stat().st_size))
-                record_download(entry["source"], False)
-                await note.edit_text(text(lang, "too_big", limit=human_size(UPLOAD_LIMIT)))
+                delivered = await send_as_link(note, lang, path)
+                record_download(entry["source"], delivered)
                 return
             name = safe_filename(path.name)
             log.info("uploading %s (%s) to user %s", name, human_size(path.stat().st_size), user_id)
@@ -1323,6 +1383,11 @@ def log_startup() -> None:
             "PROXY_URL uses %s://, so names are resolved on this machine, not by the proxy; "
             "use %sh:// if local DNS is filtered", proxy_scheme, proxy_scheme,
         )
+    if LINK_LIMIT > CLOUD_API_LIMIT and not os.environ.get("BOT_API_URL"):
+        log.warning(
+            "LINK_LIMIT_MB allows %s, but Telegram refuses bot downloads over %s without a local Bot API server; "
+            "set BOT_API_URL", human_size(LINK_LIMIT), human_size(CLOUD_API_LIMIT),
+        )
     if COOKIES_FILE and not os.path.exists(COOKIES_FILE):
         log.warning("COOKIES_FILE is set but the file does not exist; continuing without cookies")
 
@@ -1359,7 +1424,7 @@ def main() -> None:
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     log_startup()
     builder = Application.builder().token(token).read_timeout(600).write_timeout(600).connect_timeout(30)
-    base_url = os.environ.get("BOT_API_URL")  # a local Bot API server, for 2 GB files
+    base_url = os.environ.get("BOT_API_URL")  # a local Bot API server, for large files
     if base_url:
         builder = builder.base_url(f"{base_url}/bot").base_file_url(f"{base_url}/file/bot").local_mode(True)
     if PROXY_URL:

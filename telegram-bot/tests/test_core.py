@@ -143,6 +143,7 @@ def test_media_hosts_collects_page_and_format_hosts():
 def test_progress_text_shows_what_is_known():
     mb = 1024 * 1024
     assert progress_text(3 * mb, 10 * mb, mb, 7) == "▰▰▰▱▱▱▱▱▱▱ 30%\n3.0 MB / 10.0 MB · 1.0 MB/s · ⏱ 0:07"
+    assert progress_text(3 * mb, 10.0 * mb, None, None).startswith("▰▰▰▱▱▱▱▱▱▱ 30%\n")  # HLS totals are floats
     assert progress_text(3 * mb, None, None, None) == "3.0 MB"
     assert progress_text(12 * mb, 10 * mb, None, None).startswith("▰" * 10 + " 100%")  # a wrong estimate
     assert clock(3725) == "1:02:05"

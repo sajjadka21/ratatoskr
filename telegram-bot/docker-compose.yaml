@@ -6,6 +6,7 @@ services:
     environment:
       CACHE_DB_PATH: /data/media-cache.sqlite3
       STATE_FILE: /data/state.json
+      XDG_CACHE_HOME: /tmp/cache  # yt-dlp's and Deno's; the rest of the disk is read-only
     volumes:
       - bot-data:/data
     # Lets PROXY_URL point at a proxy on the Docker host (host.docker.internal).
@@ -18,8 +19,9 @@ services:
     #   docker compose build --pull --no-cache && docker compose up -d
     read_only: true
     tmpfs:
-      # Downloads are staged here (RAM); raise if UPLOAD_LIMIT_MB is raised with a local Bot API server.
-      - /tmp:size=1g
+      # Downloads are staged here (RAM); with a local Bot API server, raise it to fit
+      # UPLOAD_LIMIT_MB and LINK_LIMIT_MB, times MAX_DOWNLOADS.
+      - /tmp:size=4g
     security_opt:
       - no-new-privileges:true
 

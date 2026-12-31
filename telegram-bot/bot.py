@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -30,7 +31,7 @@ import httpx
 import yt_dlp
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
-from telegram.error import BadRequest, RetryAfter, TelegramError
+from telegram.error import BadRequest, Forbidden, InvalidToken, RetryAfter, TelegramError
 from telegram.ext import (
     Application,
     ApplicationHandlerStop,
@@ -135,7 +136,7 @@ async def allowed(update: Update) -> bool:
             await update.effective_message.reply_text(text(language(update), "not_allowed"))
         return False
     if user:
-        USER_STORE.remember(user.id)
+        USER_STORE.remember(update.get_bot().id, user.id)
     return True
 
 
@@ -716,7 +717,7 @@ async def send_file_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang:
     directory = tempfile.mkdtemp(prefix="ratatosk-")
     slot = AsyncExitStack()
     try:
-        row = USER_STORE.file_link(unique_id)
+        row = USER_STORE.file_link(context.bot.id, unique_id)
         if row and row["expires_at"] - LINK_MARGIN > time.time():
             log.info("file %s: link still valid", unique_id)
         else:
@@ -741,7 +742,7 @@ async def send_file_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang:
             file = await context.bot.get_file(row["file_id"])
             await file.download_to_drive(path)
             row["url"], row["expires_at"] = await temp_link(note, lang, path)
-            USER_STORE.put_file_link(unique_id, row["chat_id"], row["message_id"], row["file_id"],
+            USER_STORE.put_file_link(context.bot.id, unique_id, row["chat_id"], row["message_id"], row["file_id"],
                                      row["file_name"], row["url"], row["expires_at"])
             log.info("file %s turned into a link (%s)", unique_id, human_size(path.stat().st_size))
         expires = expiry_text(row["expires_at"])
@@ -923,10 +924,12 @@ async def deliver(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: str | 
                     return
                 except Exception as error:  # noqa: BLE001 - cache message may be deleted
                     log.warning("cache entry %s unavailable: %s", message_id, error)
-                    try:
-                        MEDIA_CACHE.delete(cache_key)
-                    except Exception:  # noqa: BLE001
-                        log.exception("cache cleanup failed")
+                    # A bot missing from the cache group must not drop entries the other bots can use.
+                    if not isinstance(error, Forbidden) and "chat not found" not in str(error).lower():
+                        try:
+                            MEDIA_CACHE.delete(cache_key)
+                        except Exception:  # noqa: BLE001
+                            log.exception("cache cleanup failed")
 
         directory = tempfile.mkdtemp(prefix="ratatosk-")
         slot = AsyncExitStack()
@@ -1176,7 +1179,7 @@ BROADCAST_RATE = 25  # messages a second, under Telegram's ~30/s bulk limit
 broadcast_lock = asyncio.Lock()  # one broadcast or deletion at a time shares the rate
 BROADCAST_PROMPT = (
     "<b>📢 New broadcast</b>\n"
-    "Send the message for all users: text, a photo, video or file with a caption, "
+    "Send the message for all users of this bot: text, a photo, video or file with a caption, "
     "or forward a message here.\n"
     "<i>Albums are not supported; only one of their items would be sent.</i>"
 )
@@ -1196,7 +1199,7 @@ def delete_keyboard(broadcast_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[InlineKeyboardButton("🗑 Delete for everyone", callback_data=f"b:del:{broadcast_id}")]])
 
 
-def broadcast_ready(draft: dict) -> tuple[str, InlineKeyboardMarkup]:
+def broadcast_ready(draft: dict, bot_id: int) -> tuple[str, InlineKeyboardMarkup]:
     how = (
         "as a forward (buttons cannot be added to forwards)" if draft["forward"]
         else "with the buttons above" if draft["rows"] else "without buttons"
@@ -1204,7 +1207,7 @@ def broadcast_ready(draft: dict) -> tuple[str, InlineKeyboardMarkup]:
     row = [InlineKeyboardButton("📨 Send", callback_data="b:send"), InlineKeyboardButton("✖ Cancel", callback_data="b:cancel")]
     if not draft["forward"]:
         row.insert(0, InlineKeyboardButton("✏️ Buttons" if draft["rows"] else "➕ Buttons", callback_data="b:buttons"))
-    body = f"<b>📢 Ready</b>\nThis goes to {len(USER_STORE.user_ids())} users {how}."
+    body = f"<b>📢 Ready</b>\nThis goes to {len(USER_STORE.user_ids(bot_id))} users {how}."
     return body, InlineKeyboardMarkup([row])
 
 
@@ -1234,7 +1237,7 @@ async def paced(call):
 
 async def send_broadcast(bot, draft: dict, status) -> None:
     async with broadcast_lock:
-        users = USER_STORE.user_ids()
+        users = USER_STORE.user_ids(bot.id)
         broadcast_id = USER_STORE.new_broadcast()
         log.info("broadcast %s to %d users started", broadcast_id, len(users))
         markup, sent = button_markup(draft["rows"]), 0
@@ -1293,7 +1296,7 @@ async def on_broadcast_draft(update: Update, context: ContextTypes.DEFAULT_TYPE)
             await message.reply_text(f"Telegram rejected these buttons: {error.message}", reply_markup=CANCEL_KEYBOARD)
             raise ApplicationHandlerStop from None
         draft.update(step="ready", rows=rows)
-    body, keyboard = broadcast_ready(draft)
+    body, keyboard = broadcast_ready(draft, context.bot.id)
     await message.reply_text(body, parse_mode=ParseMode.HTML, reply_markup=keyboard)
     raise ApplicationHandlerStop
 
@@ -1411,10 +1414,19 @@ async def set_commands(app: Application) -> None:
             log.warning("setting the %s command menu failed: %s", lang or "default", error)
 
 
-def main() -> None:
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
-    if not token:
+def parse_tokens(value: str) -> list[str]:
+    """The comma-separated bot tokens, without repeats (two pollers on one token conflict)."""
+    tokens = list(dict.fromkeys(token for token in re.split(r"[,\s]+", value) if token))
+    if not tokens:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN (from @BotFather).")
+    for number, token in enumerate(tokens, 1):
+        if not re.fullmatch(r"\d+:[\w-]+", token, re.ASCII):
+            raise SystemExit(f"Token {number} in TELEGRAM_BOT_TOKEN is not a bot token.")
+    return tokens
+
+
+def main() -> None:
+    tokens = parse_tokens(os.environ.get("TELEGRAM_BOT_TOKEN", ""))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     log.setLevel(LOG_LEVEL)
     for handler in logging.getLogger().handlers:
@@ -1423,6 +1435,11 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     log_startup()
+    USER_STORE.adopt_legacy_data(int(tokens[0].partition(":")[0]))
+    asyncio.run(run([build_app(token) for token in tokens]))
+
+
+def build_app(token: str) -> Application:
     builder = Application.builder().token(token).read_timeout(600).write_timeout(600).connect_timeout(30)
     base_url = os.environ.get("BOT_API_URL")  # a local Bot API server, for large files
     if base_url:
@@ -1430,7 +1447,7 @@ def main() -> None:
     if PROXY_URL:
         builder = builder.proxy(PROXY_URL).get_updates_proxy(PROXY_URL)
     # One user's download must not hold up everyone else's updates.
-    app = builder.concurrent_updates(True).post_init(set_commands).build()
+    app = builder.concurrent_updates(True).build()
     private = filters.ChatType.PRIVATE
     app.add_handler(CommandHandler("start", start, filters=private))
     app.add_handler(CommandHandler("help", help_command, filters=private))
@@ -1451,8 +1468,45 @@ def main() -> None:
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & private, on_message))
     app.add_handler(MessageHandler(FILES & private, on_file))
     app.add_error_handler(on_error)
-    # Links sent while the bot was down are handled after a restart.
-    app.run_polling(drop_pending_updates=False, allowed_updates=[Update.MESSAGE, Update.CALLBACK_QUERY])
+    return app
+
+
+async def run(apps: list[Application]) -> None:
+    """Serve every bot from this one process until a stop signal arrives. All of them share
+    the event loop, and with it the download queue, the busy users and the broadcast lock."""
+    stop, loop = asyncio.Event(), asyncio.get_running_loop()
+    stop_signals = (signal.SIGINT, signal.SIGTERM, signal.SIGABRT)
+    for name in stop_signals:
+        loop.add_signal_handler(name, stop.set)
+    running = []
+    try:
+        for number, app in enumerate(apps, 1):
+            try:
+                await app.initialize()
+            except InvalidToken:  # its message contains the token
+                log.error("Telegram rejected token %d in TELEGRAM_BOT_TOKEN; continuing without that bot", number)
+                continue
+            running.append(app)
+            await set_commands(app)
+            # Links sent while the bot was down are handled after a restart.
+            await app.updater.start_polling(
+                drop_pending_updates=False, allowed_updates=[Update.MESSAGE, Update.CALLBACK_QUERY]
+            )
+            await app.start()
+            log.info("bot @%s is running", app.bot.username)
+        if not running:
+            raise SystemExit("Telegram rejected every token in TELEGRAM_BOT_TOKEN.")
+        await stop.wait()
+    finally:
+        for name in stop_signals:  # a second signal ends the process without waiting for jobs
+            loop.remove_signal_handler(name)
+        for app in running:  # first stop taking work everywhere, then let running jobs finish
+            if app.updater.running:
+                await app.updater.stop()
+        for app in running:
+            if app.running:
+                await app.stop()
+            await app.shutdown()
 
 
 if __name__ == "__main__":

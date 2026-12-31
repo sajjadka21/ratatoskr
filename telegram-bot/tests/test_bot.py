@@ -61,6 +61,9 @@ class FakeUpdate:
         self.effective_user = type("U", (), {"id": user_id, "language_code": "en"})()
         self.effective_message = query.message
 
+    def get_bot(self):
+        return type("B", (), {"id": 1})()
+
 
 class FakeContext:
     def __init__(self):
@@ -181,10 +184,10 @@ def test_not_allowed_users_are_not_stored(tmp_path, monkeypatch):
     monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
     update = FakeUpdate(FakeQuery("x"), user_id=7)
     assert not asyncio.run(bot.allowed(update))
-    assert bot.USER_STORE.user_ids() == []
+    assert bot.USER_STORE.user_ids(1) == []
     update = FakeUpdate(FakeQuery("x"), user_id=1)
     assert asyncio.run(bot.allowed(update))
-    assert bot.USER_STORE.user_ids() == [1]
+    assert bot.USER_STORE.user_ids(1) == [1]
 
 
 def test_error_handler_replies_in_private_and_never_raises(tmp_path, monkeypatch):
@@ -283,6 +286,8 @@ class FakeBroadcastQuery(FakeAdminQuery):
 
 
 class FakeBot:
+    id = 1
+
     def __init__(self, unreachable=()):
         self.unreachable, self.sent, self.deleted = set(unreachable), [], []
 
@@ -336,7 +341,8 @@ def test_broadcast_with_buttons_is_sent_to_everyone_then_deleted(tmp_path, monke
     monkeypatch.setattr(bot, "BROADCAST_RATE", 10_000)
     monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
     for user_id in (7, 8, 9):
-        bot.USER_STORE.remember(user_id)
+        bot.USER_STORE.remember(1, user_id)
+    bot.USER_STORE.remember(2, 10)  # another bot's user
     context = FakeBroadcastContext(FakeBot(unreachable={9}))
     panel = FakeChatMessage()
 
@@ -388,7 +394,7 @@ def test_forwarded_broadcast_is_forwarded_and_others_pass_through(tmp_path, monk
     monkeypatch.setattr(bot, "ADMINS", {7})
     monkeypatch.setattr(bot, "BROADCAST_RATE", 10_000)
     monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
-    bot.USER_STORE.remember(8)
+    bot.USER_STORE.remember(1, 8)
     context = FakeBroadcastContext(FakeBot())
     asyncio.run(bot.on_broadcast_draft(message_update(FakeChatMessage(text=URL)), context))  # not composing: no stop
 
@@ -582,6 +588,8 @@ class LinkMessage(FileNote):
 
 
 class LinkBot:
+    id = 1
+
     def __init__(self):
         self.fetched = []
 
@@ -608,18 +616,18 @@ def test_file_link_is_uploaded_reused_and_renewed_from_the_cache_group(tmp_path,
     asyncio.run(bot.send_file_link(context, 7, "en", "u1", note, message))
     assert message.forwarded == [-100] and context.bot.fetched == ["cache-fid"] and uploads == [b"%PDF"]
     assert "https://temp.sh/1/a.pdf" in note.edits[-1]
-    row = bot.USER_STORE.file_link("u1")
+    row = bot.USER_STORE.file_link(1, "u1")
     assert (row["chat_id"], row["message_id"], row["file_name"]) == (-100, 900, "a.pdf")
 
     note = FileNote()  # the same file again while the link works
     asyncio.run(bot.send_file_link(context, 7, "en", "u1", note, LinkMessage(7, 2, "user-fid")))
     assert len(uploads) == 1 and "https://temp.sh/1/a.pdf" in note.edits[-1]
 
-    bot.USER_STORE.put_file_link("u1", -100, 900, "cache-fid", "a.pdf", row["url"], int(bot.time.time()))
+    bot.USER_STORE.put_file_link(1, "u1", -100, 900, "cache-fid", "a.pdf", row["url"], int(bot.time.time()))
     note = FileNote()  # expired: the button fetches the cache group's copy again
     asyncio.run(bot.send_file_link(context, 7, "en", "u1", note))
     assert context.bot.fetched == ["cache-fid", "cache-fid"] and "https://temp.sh/2/a.pdf" in note.edits[-1]
-    assert bot.USER_STORE.file_link("u1")["expires_at"] > bot.time.time() + 2 * 86400
+    assert bot.USER_STORE.file_link(1, "u1")["expires_at"] > bot.time.time() + 2 * 86400
     assert 7 not in bot.busy_users
 
     note = FileNote()
@@ -634,6 +642,8 @@ def test_link_limit_defaults_to_4_gb_and_telegrams_own_refusal_is_explained(tmp_
     monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
 
     class CloudBot:
+        id = 1
+
         async def get_file(self, file_id):
             raise bot.BadRequest("File is too big")
 
@@ -641,7 +651,7 @@ def test_link_limit_defaults_to_4_gb_and_telegrams_own_refusal_is_explained(tmp_
     context.bot = CloudBot()
     asyncio.run(bot.send_file_link(context, 7, "en", "u1", note, LinkMessage(7, 1, "user-fid")))
     assert note.edits[-1] == bot.text("en", "link_refused")
-    assert bot.USER_STORE.file_link("u1") is None and 7 not in bot.busy_users
+    assert bot.USER_STORE.file_link(1, "u1") is None and 7 not in bot.busy_users
 
 
 def test_queued_jobs_see_their_place_and_run_in_order(tmp_path, monkeypatch):
@@ -781,3 +791,97 @@ def test_short_link_toggle_needs_a_key(tmp_path, monkeypatch):
     asyncio.run(bot.on_admin(FakeUpdate(FakeAdminQuery("p:short")), FakeContext()))
     assert bot.settings["shorten"] is True
     assert "p:short" not in str(bot.admin_view()[1].to_dict())
+
+
+def test_tokens_are_split_deduplicated_and_checked_without_showing_them(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    assert bot.parse_tokens("1:aa") == ["1:aa"]
+    assert bot.parse_tokens(" 1:aa, 2:b-_b,\n1:aa,") == ["1:aa", "2:b-_b"]
+    for value, expected in (("", "Set TELEGRAM_BOT_TOKEN"), (" , ", "Set TELEGRAM_BOT_TOKEN"), ("1:aa,secret", "Token 2 ")):
+        try:
+            bot.parse_tokens(value)
+        except SystemExit as error:
+            assert expected in str(error) and "secret" not in str(error)
+        else:
+            raise AssertionError("expected a refusal")
+
+
+def test_a_bot_outside_the_cache_group_keeps_the_shared_entry(tmp_path, monkeypatch):
+    from telegram.error import Forbidden
+
+    bot = load_bot(tmp_path, monkeypatch)
+    cache = bot.MediaCache(str(tmp_path / "media.sqlite3"), -100)
+    monkeypatch.setattr(bot, "MEDIA_CACHE", cache)
+
+    def failing_download(*args):
+        raise RuntimeError("not needed here")
+
+    monkeypatch.setattr(bot, "download", failing_download)
+    entry = {"identity": "Youtube:1", "target": "https://youtu.be/1", "source": "youtube", "title": "clip"}
+    choice = bot.Choice("audio")
+    key = bot.media_cache_key(entry["identity"], choice)
+    for error, kept in ((Forbidden("bot is not a member of the supergroup chat"), 42), (bot.BadRequest("Chat not found"), 42),
+                        (bot.BadRequest("Message to copy not found"), None)):
+        cache.put(key, 42)
+        context = FakeContext()
+
+        async def copy_message(error=error, **kwargs):
+            raise error
+
+        context.bot = type("B", (), {"copy_message": staticmethod(copy_message)})()
+        asyncio.run(bot.deliver(context, 7, "en", entry, choice, FileNote()))
+        assert cache.get(key) == kept
+
+
+class FakeApp:
+    """The parts of Application that run() uses, recording the calls."""
+
+    def __init__(self, name, calls, error=None):
+        self.name, self.calls, self.error = name, calls, error
+        self.running, self.updater = False, self
+        self.bot = type("B", (), {"username": name})()
+
+    async def initialize(self):
+        if self.error:
+            raise self.error
+
+    async def start_polling(self, **kwargs):
+        self.calls.append(("poll", self.name))
+
+    async def start(self):
+        self.running = True
+
+    async def stop(self):  # the updater's and then the application's
+        self.calls.append(("stop", self.name))
+
+    async def shutdown(self):
+        self.calls.append(("shutdown", self.name))
+
+
+def test_bots_run_together_and_a_rejected_token_stops_only_its_own_bot(tmp_path, monkeypatch, caplog):
+    import signal
+
+    bot = load_bot(tmp_path, monkeypatch)
+    calls = []
+
+    async def no_commands(app):
+        pass
+
+    monkeypatch.setattr(bot, "set_commands", no_commands)
+
+    async def scenario(apps):
+        asyncio.get_running_loop().call_later(0.05, os.kill, os.getpid(), signal.SIGTERM)
+        await bot.run(apps)
+
+    rejected = bot.InvalidToken("The token `2:secret` was rejected by the server.")
+    asyncio.run(scenario([FakeApp("a", calls), FakeApp("b", calls, rejected), FakeApp("c", calls)]))
+    assert calls[:2] == [("poll", "a"), ("poll", "c")]
+    assert calls[-3:] == [("shutdown", "a"), ("stop", "c"), ("shutdown", "c")]
+    assert "rejected token 2" in caplog.text and "secret" not in caplog.text
+
+    try:
+        asyncio.run(bot.run([FakeApp("b", calls, rejected)]))
+    except SystemExit as error:
+        assert "rejected every token" in str(error)
+    else:
+        raise AssertionError("expected an exit when no bot can run")

@@ -38,6 +38,15 @@ class UserStore:
             )
             database.execute(
                 """
+                CREATE TABLE IF NOT EXISTS bot_users (
+                    bot_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    PRIMARY KEY (bot_id, user_id)
+                )
+                """
+            )
+            database.execute(
+                """
                 CREATE TABLE IF NOT EXISTS download_stats (
                     source TEXT PRIMARY KEY,
                     ok INTEGER NOT NULL DEFAULT 0,
@@ -53,16 +62,19 @@ class UserStore:
                 )
                 """
             )
+            # A file_id only works for the bot that received it, so every bot has its own rows.
             database.execute(
                 """
-                CREATE TABLE IF NOT EXISTS file_links (
-                    file_unique_id TEXT PRIMARY KEY,
+                CREATE TABLE IF NOT EXISTS bot_file_links (
+                    bot_id INTEGER NOT NULL,
+                    file_unique_id TEXT NOT NULL,
                     chat_id INTEGER NOT NULL,
                     message_id INTEGER NOT NULL,
                     file_id TEXT NOT NULL,
                     file_name TEXT NOT NULL,
                     url TEXT NOT NULL,
-                    expires_at INTEGER NOT NULL
+                    expires_at INTEGER NOT NULL,
+                    PRIMARY KEY (bot_id, file_unique_id)
                 )
                 """
             )
@@ -79,7 +91,27 @@ class UserStore:
                 """
             )
 
-    def remember(self, user_id: int, seen_at: int | None = None) -> None:
+    def adopt_legacy_data(self, bot_id: int) -> None:
+        """Give users and file links saved before there were several bots to `bot_id`."""
+        with connection(self.path) as database:
+            database.execute(
+                """
+                INSERT INTO bot_users(bot_id, user_id)
+                SELECT ?, user_id FROM users WHERE user_id NOT IN (SELECT user_id FROM bot_users)
+                """,
+                (bot_id,),
+            )
+            if database.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'file_links'").fetchone():
+                database.execute(
+                    """
+                    INSERT OR IGNORE INTO bot_file_links
+                    SELECT ?, file_unique_id, chat_id, message_id, file_id, file_name, url, expires_at FROM file_links
+                    """,
+                    (bot_id,),
+                )
+                database.execute("DROP TABLE file_links")
+
+    def remember(self, bot_id: int, user_id: int, seen_at: int | None = None) -> None:
         seen_at = int(time.time()) if seen_at is None else seen_at
         with connection(self.path) as database:
             database.execute(
@@ -90,14 +122,18 @@ class UserStore:
                 """,
                 (user_id, seen_at, seen_at),
             )
+            database.execute("INSERT OR IGNORE INTO bot_users(bot_id, user_id) VALUES (?, ?)", (bot_id, user_id))
 
-    def user_ids(self) -> list[int]:
+    def user_ids(self, bot_id: int) -> list[int]:
+        """Users of one bot; Telegram does not let the other bots write to them."""
         with connection(self.path) as database:
-            rows = database.execute("SELECT user_id FROM users ORDER BY user_id").fetchall()
+            rows = database.execute(
+                "SELECT user_id FROM bot_users WHERE bot_id = ? ORDER BY user_id", (bot_id,)
+            ).fetchall()
         return [row[0] for row in rows]
 
     def user_counts(self, active_since: int) -> tuple[int, int]:
-        """(all users, users seen at or after active_since)."""
+        """(all users, users seen at or after active_since), over all bots."""
         with connection(self.path) as database:
             row = database.execute(
                 "SELECT COUNT(*), COUNT(CASE WHEN last_seen >= ? THEN 1 END) FROM users",
@@ -143,20 +179,23 @@ class UserStore:
             rows = database.execute("SELECT source, ok, failed FROM download_stats ORDER BY source").fetchall()
         return {source: (ok, failed) for source, ok, failed in rows}
 
-    def file_link(self, file_unique_id: str) -> dict | None:
+    def file_link(self, bot_id: int, file_unique_id: str) -> dict | None:
         """A file's cache-group copy and its latest download link, which may have expired."""
         with connection(self.path) as database:
             database.row_factory = sqlite3.Row
-            row = database.execute("SELECT * FROM file_links WHERE file_unique_id = ?", (file_unique_id,)).fetchone()
+            row = database.execute(
+                "SELECT * FROM bot_file_links WHERE bot_id = ? AND file_unique_id = ?", (bot_id, file_unique_id)
+            ).fetchone()
         return dict(row) if row else None
 
     def put_file_link(
-        self, file_unique_id: str, chat_id: int, message_id: int, file_id: str, file_name: str, url: str, expires_at: int
+        self, bot_id: int, file_unique_id: str, chat_id: int, message_id: int, file_id: str, file_name: str,
+        url: str, expires_at: int,
     ) -> None:
         with connection(self.path) as database:
             database.execute(
-                "INSERT OR REPLACE INTO file_links VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (file_unique_id, chat_id, message_id, file_id, file_name, url, expires_at),
+                "INSERT OR REPLACE INTO bot_file_links VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (bot_id, file_unique_id, chat_id, message_id, file_id, file_name, url, expires_at),
             )
 
     def new_broadcast(self) -> int:

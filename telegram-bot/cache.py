@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -16,6 +17,10 @@ def connection(path: Path):
         database.commit()
     finally:
         database.close()
+
+
+# Events that are not deliveries: links that could not be read, and errors in the bot itself.
+NOT_JOBS = ("probe", "bot")
 
 
 def can_cache_media(chat_id: int | None, cookies_file: str | None) -> bool:
@@ -93,6 +98,47 @@ class UserStore:
                 )
                 """
             )
+            # The rest feeds the admin TUI (dashboard.py). No links or titles are stored.
+            # shortcut: events are kept forever (about 100 bytes each); prune old ones if the file gets too big
+            database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS events (
+                    ts INTEGER NOT NULL,
+                    user_id INTEGER,
+                    source TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    error TEXT,
+                    cached INTEGER NOT NULL,
+                    bytes INTEGER NOT NULL,
+                    transfer_seconds REAL NOT NULL,
+                    wait_seconds REAL NOT NULL,
+                    seconds REAL NOT NULL
+                )
+                """
+            )
+            database.execute("CREATE INDEX IF NOT EXISTS events_ts ON events(ts)")
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS user_days (day INTEGER NOT NULL, user_id INTEGER NOT NULL, "
+                "PRIMARY KEY (day, user_id)) WITHOUT ROWID"
+            )
+            database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS bot_status (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    first_seen INTEGER NOT NULL,
+                    started_at INTEGER NOT NULL,
+                    seen_at INTEGER NOT NULL,
+                    status TEXT NOT NULL
+                )
+                """
+            )
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS downtimes (kind TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER)"
+            )
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS commands "
+                "(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, value TEXT NOT NULL, result TEXT)"
+            )
 
     def adopt_legacy_data(self, bot_id: int) -> None:
         """Give users and file links saved before there were several bots to `bot_id`."""
@@ -126,6 +172,7 @@ class UserStore:
                 (user_id, seen_at, seen_at),
             )
             database.execute("INSERT OR IGNORE INTO bot_users(bot_id, user_id) VALUES (?, ?)", (bot_id, user_id))
+            database.execute("INSERT OR IGNORE INTO user_days(day, user_id) VALUES (?, ?)", (seen_at // 86400, user_id))
 
     def user_ids(self, bot_id: int) -> list[int]:
         """Users of one bot; Telegram does not let the other bots write to them."""
@@ -175,15 +222,25 @@ class UserStore:
         with connection(self.path) as database:
             database.execute("INSERT OR REPLACE INTO user_languages VALUES (?, ?)", (user_id, value))
 
-    def record_download(self, source: str, ok: bool) -> None:
-        column = "ok" if ok else "failed"
+    def record_event(
+        self, source: str, kind: str, error: str | None = None, user_id: int | None = None, cached: bool = False,
+        size: int = 0, transfer: float = 0, waited: float = 0, seconds: float = 0,
+    ) -> None:
+        """A finished delivery, or a failure (`error`) of any kind. `size` bytes were fetched in
+        `transfer` seconds; `seconds` is the whole delivery, `waited` its time in the queue."""
+        column = "failed" if error else "ok"
         with connection(self.path) as database:
+            if kind not in NOT_JOBS:
+                database.execute(
+                    f"""
+                    INSERT INTO download_stats(source, {column}) VALUES (?, 1)
+                    ON CONFLICT(source) DO UPDATE SET {column} = {column} + 1
+                    """,
+                    (source,),
+                )
             database.execute(
-                f"""
-                INSERT INTO download_stats(source, {column}) VALUES (?, 1)
-                ON CONFLICT(source) DO UPDATE SET {column} = {column} + 1
-                """,
-                (source,),
+                "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (int(time.time()), user_id, source, kind, error, cached, size, transfer, waited, seconds),
             )
 
     def download_stats(self) -> dict[str, tuple[int, int]]:
@@ -191,6 +248,61 @@ class UserStore:
         with connection(self.path) as database:
             rows = database.execute("SELECT source, ok, failed FROM download_stats ORDER BY source").fetchall()
         return {source: (ok, failed) for source, ok, failed in rows}
+
+    def mark_started(self, status: dict) -> None:
+        """The bot is up: save the time since its last sign of life as a downtime, and
+        drop commands meant for the previous run."""
+        now = int(time.time())
+        with connection(self.path) as database:
+            row = database.execute("SELECT seen_at FROM bot_status").fetchone()
+            if row:
+                database.execute("UPDATE downtimes SET ended_at = ? WHERE ended_at IS NULL", row)
+                database.execute("INSERT INTO downtimes VALUES ('bot offline', ?, ?)", (row[0], now))
+            database.execute(
+                """
+                INSERT INTO bot_status VALUES (1, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    started_at = excluded.started_at, seen_at = excluded.seen_at, status = excluded.status
+                """,
+                (now, now, now, json.dumps(status)),
+            )
+            database.execute("DELETE FROM commands")
+
+    def beat(self, status: dict) -> None:
+        with connection(self.path) as database:
+            database.execute("UPDATE bot_status SET seen_at = ?, status = ?", (int(time.time()), json.dumps(status)))
+
+    def telegram_reachable(self, reachable: bool) -> None:
+        """Open a downtime at the first failed check, close it at the next good one."""
+        now = int(time.time())
+        with connection(self.path) as database:
+            is_down = database.execute("SELECT 1 FROM downtimes WHERE ended_at IS NULL").fetchone()
+            if reachable and is_down:
+                database.execute("UPDATE downtimes SET ended_at = ? WHERE ended_at IS NULL", (now,))
+            elif not reachable and not is_down:
+                database.execute("INSERT INTO downtimes VALUES ('Telegram unreachable', ?, NULL)", (now,))
+
+    def send_command(self, action: str, value: str = "") -> int:
+        with connection(self.path) as database:
+            return database.execute("INSERT INTO commands(action, value) VALUES (?, ?)", (action, value)).lastrowid
+
+    def take_commands(self) -> list[tuple[int, str, str]]:
+        """New (id, action, value) rows. They are marked as taken first, so a crash never repeats one."""
+        with connection(self.path) as database:
+            rows = database.execute("SELECT id, action, value FROM commands WHERE result IS NULL ORDER BY id").fetchall()
+            if rows:
+                database.execute("UPDATE commands SET result = '' WHERE id <= ? AND result IS NULL", (rows[-1][0],))
+        return rows
+
+    def finish_command(self, command_id: int, result: str) -> None:
+        with connection(self.path) as database:
+            database.execute("UPDATE commands SET result = ? WHERE id = ?", (result, command_id))
+
+    def command_result(self, command_id: int) -> str:
+        """The bot's answer, or '' while there is none."""
+        with connection(self.path) as database:
+            row = database.execute("SELECT result FROM commands WHERE id = ?", (command_id,)).fetchone()
+        return (row and row[0]) or ""
 
     def file_link(self, bot_id: int, file_unique_id: str) -> dict | None:
         """A file's cache-group copy and its latest download link, which may have expired."""

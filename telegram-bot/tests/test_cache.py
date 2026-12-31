@@ -51,10 +51,11 @@ def test_user_counts_and_download_stats(tmp_path):
     store.remember(2, 2, seen_at=500)  # the same person on another bot counts once
     assert store.user_counts(active_since=400) == (2, 1)
 
-    store.record_download("youtube", True)
-    store.record_download("youtube", True)
-    store.record_download("youtube", False)
-    store.record_download("tiktok", False)
+    store.record_event("youtube", "video")
+    store.record_event("youtube", "video")
+    store.record_event("youtube", "video", "boom")
+    store.record_event("tiktok", "video", "boom")
+    store.record_event("youtube", "probe", "unreadable")  # not a download
     reopened = UserStore(str(tmp_path / "cache.sqlite3"))
     assert reopened.download_stats() == {"tiktok": (0, 1), "youtube": (2, 1)}
 
@@ -119,3 +120,32 @@ def test_data_from_the_single_bot_version_goes_to_the_first_bot(tmp_path):
     assert store.user_ids(1) == [7, 8] and store.user_ids(2) == [9]
     row = store.file_link(1, "u1")
     assert (row["chat_id"], row["message_id"], row["file_id"], row["url"], row["expires_at"]) == (-100, 5, "fid", "https://temp.sh/a", 100)
+
+
+def test_a_start_records_the_time_offline_and_drops_old_commands(tmp_path, monkeypatch):
+    now = [1000]
+    monkeypatch.setattr("cache.time.time", lambda: now[0])
+    store = UserStore(str(tmp_path / "cache.sqlite3"))
+
+    def downtimes():
+        with connection(store.path) as database:
+            return database.execute("SELECT * FROM downtimes").fetchall()
+
+    store.mark_started({})
+    assert downtimes() == []  # nothing is known about the time before the first start
+    now[0] = 1100
+    store.telegram_reachable(False)
+    store.telegram_reachable(False)
+    now[0] = 1200
+    store.beat({"queued": 1})
+    store.send_command("restart")
+    now[0] = 1500
+    store.mark_started({})
+    assert downtimes() == [("Telegram unreachable", 1100, 1200), ("bot offline", 1200, 1500)]
+    assert store.take_commands() == []
+
+    first = store.send_command("src", "tiktok")
+    assert store.take_commands() == [(first, "src", "tiktok")] and store.take_commands() == []
+    assert store.command_result(first) == ""
+    store.finish_command(first, "done")
+    assert store.command_result(first) == "done"

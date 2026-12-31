@@ -4,6 +4,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
+from cache import connection  # noqa: E402
+
 FILTERED = [(None, None, None, "", ("10.10.34.36", 0))]  # what filtered DNS answers
 URL = "https://x.com/amirreza_gif/status/2130262988502237295/video/1"
 
@@ -228,7 +230,7 @@ class FakeAdminQuery(FakeQuery):
 def test_admin_buttons_toggle_sources_and_remove_sponsors(tmp_path, monkeypatch):
     bot = load_bot(tmp_path, monkeypatch)
     monkeypatch.setattr(bot, "ADMINS", {7})
-    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": ["@chan"], "shorten": True})
+    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": ["@chan"], "shorten": True, "paused": False})
     query = FakeAdminQuery("p:src:youtube")
     asyncio.run(bot.on_admin(FakeUpdate(query), FakeContext()))
     assert bot.settings["disabled_sources"] == ["youtube"] and query.answers == ["youtube is now off."]
@@ -243,7 +245,7 @@ def test_admin_buttons_toggle_sources_and_remove_sponsors(tmp_path, monkeypatch)
 def test_admin_buttons_ignore_non_admins_and_forged_data(tmp_path, monkeypatch):
     bot = load_bot(tmp_path, monkeypatch)
     monkeypatch.setattr(bot, "ADMINS", {1})
-    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True})
+    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True, "paused": False})
     query = FakeAdminQuery("p:src:youtube")
     asyncio.run(bot.on_admin(FakeUpdate(query, user_id=7), FakeContext()))
     assert bot.settings["disabled_sources"] == [] and query.answers == [None] and query.edits == []
@@ -507,7 +509,7 @@ def test_download_too_big_for_telegram_becomes_a_link_or_says_why_not(tmp_path, 
     monkeypatch.setattr(bot, "MEDIA_CACHE", None)
     monkeypatch.setattr(bot, "XLGL_API_KEY", None)
     recorded = []
-    monkeypatch.setattr(bot, "record_download", lambda source, ok: recorded.append((source, ok)))
+    monkeypatch.setattr(bot, "record_event", lambda source, kind, error=None, **measured: recorded.append((source, kind, error)))
 
     def fake_download(target, choice, directory, subtitles, progress):
         path = bot.Path(directory) / "clip.mp4"
@@ -524,7 +526,7 @@ def test_download_too_big_for_telegram_becomes_a_link_or_says_why_not(tmp_path, 
         note = FileNote()
         asyncio.run(bot.deliver(FakeContext(), 7, "en", entry, bot.Choice("video", 720), note))
         assert expected in note.edits[-1] and not note.deleted and 7 not in bot.busy_users
-    assert recorded == [("youtube", True), ("youtube", False)]
+    assert recorded == [("youtube", "video", None), ("youtube", "video", bot.NO_HOST)]
 
 
 def test_link_limit_leaves_room_to_merge(tmp_path, monkeypatch):
@@ -754,7 +756,7 @@ def test_upload_falls_back_to_the_next_host(tmp_path, monkeypatch):
 
 def test_links_are_shortened_only_with_a_key_and_while_on(tmp_path, monkeypatch):
     bot = load_bot(tmp_path, monkeypatch)
-    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True})
+    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True, "paused": False})
     asked = []
     answer = {"status": "success", "shortenedUrl": "https://xl.gl/Ab3"}
 
@@ -785,7 +787,7 @@ def test_links_are_shortened_only_with_a_key_and_while_on(tmp_path, monkeypatch)
 
 def test_short_link_toggle_needs_a_key(tmp_path, monkeypatch):
     bot = load_bot(tmp_path, monkeypatch)
-    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True})
+    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True, "paused": False})
     monkeypatch.setattr(bot, "ADMINS", {7})
     monkeypatch.setattr(bot, "XLGL_API_KEY", None)
     asyncio.run(bot.on_admin(FakeUpdate(FakeAdminQuery("p:short")), FakeContext()))
@@ -839,7 +841,7 @@ class FakeApp:
     def __init__(self, name, calls, error=None):
         self.name, self.calls, self.error = name, calls, error
         self.running, self.updater = False, self
-        self.bot = type("B", (), {"username": name})()
+        self.bot = type("B", (), {"username": name, "id": ord(name)})()
 
     async def initialize(self):
         if self.error:
@@ -950,3 +952,121 @@ def test_every_button_reaches_its_own_handler(tmp_path, monkeypatch):
     for data, callback in (("l:ru", bot.on_language), ("j:t-_k", bot.on_joined), ("p:src:youtube", bot.on_admin),
                            ("b:del:1", bot.on_broadcast), ("f:u1", bot.on_file_link)):
         assert handler_of(data) is callback
+
+
+def rows(bot, sql):
+    with connection(bot.USER_STORE.path) as database:
+        return database.execute(sql).fetchall()
+
+
+def test_deliveries_are_measured_and_failures_keep_a_label(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+    monkeypatch.setattr(bot, "MEDIA_CACHE", None)
+
+    def fake_download(target, choice, directory, subtitles, progress):
+        for size in (600, 400):  # video, then audio
+            bot.progress_hook(progress, {"status": "finished", "downloaded_bytes": size, "elapsed": 0.5})
+        path = bot.Path(directory) / "clip.mp4"
+        path.write_bytes(b"x")
+        return path
+
+    async def fake_send(*args):
+        pass
+
+    def broken(*args):
+        raise RuntimeError("ERROR: [youtube] abc: Video unavailable")
+
+    monkeypatch.setattr(bot, "send_file", fake_send)
+    entry = {"identity": "Youtube:1", "target": "https://youtu.be/1", "source": "youtube", "title": "clip"}
+    for download in (fake_download, broken):
+        monkeypatch.setattr(bot, "download", download)
+        note = FileNote()
+        asyncio.run(bot.deliver(FakeContext() if download is broken else with_bot(FakeContext()), 7, "en", entry, bot.Choice("video"), note))
+    assert rows(bot, "SELECT user_id, source, kind, error, cached, bytes, transfer_seconds FROM events") == [
+        (7, "youtube", "video", None, 0, 1000, 1.0), (7, "youtube", "video", "[youtube] Video unavailable", 0, 0, 0)]
+    assert rows(bot, "SELECT min(seconds) > 0 FROM events") == [(1,)]
+    assert bot.USER_STORE.download_stats() == {"youtube": (1, 1)}
+
+
+def with_bot(context):
+    context.bot = FakeBot()
+    return context
+
+
+def test_a_paused_bot_refuses_links_and_keeps_offered_choices(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "PROXY_URL", "socks5h://proxy:1080")
+    monkeypatch.setitem(bot.settings, "paused", True)
+    message = FakeMessage()
+    asyncio.run(bot.handle_link(FakeContext(), 7, "en", message, URL))
+    assert message.replies == [bot.text("en", "paused")]
+    context, query = FakeContext(), FakeQuery("v:720:tok")
+    context.user_data["pending"] = {"tok": {"identity": "x", "at": bot.time.monotonic()}}
+    asyncio.run(bot.on_choice(FakeUpdate(query), context))
+    assert query.answers == [bot.text("en", "paused")] and "tok" in context.user_data["pending"]
+
+
+def test_tui_commands_change_settings_and_restart_ends_the_run(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+    monkeypatch.setattr(bot, "STATE_FILE", str(tmp_path / "state.json"))
+    monkeypatch.setattr(bot, "settings", {"disabled_sources": [], "sponsors": [], "shorten": True, "paused": False})
+
+    async def no_commands(app):
+        pass
+
+    monkeypatch.setattr(bot, "set_commands", no_commands)
+    calls = []
+    app = FakeApp("a", calls)
+
+    async def get_chat_member(channel, user_id, **kwargs):
+        assert user_id == app.bot.id
+        return type("M", (), {"status": "administrator" if channel == "@mine" else "member"})()
+
+    app.bot.get_chat_member = get_chat_member
+    store = bot.USER_STORE
+    store.send_command("restart")  # left from an earlier run: must not restart this one
+
+    async def scenario():
+        sent = {}
+        running = asyncio.create_task(bot.run([app]))
+        while not app.running:
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.1)
+        for action, value in (("pause", ""), ("src", "tiktok"), ("src", "nope"), ("sponsor", "@mine"), ("sponsor", "@other"), ("restart", "")):
+            sent[action, value] = store.send_command(action, value)
+        restart = await asyncio.wait_for(running, 20)
+        return restart, {key: store.command_result(i) for key, i in sent.items()}
+
+    restart, answers = asyncio.run(scenario())
+    assert restart is True and ("shutdown", "a") in calls
+    assert answers["pause", ""] == "Downloads are now paused." and answers["src", "nope"] == "Nothing to change."
+    assert answers["sponsor", "@mine"] == "Added @mine." and "admin of @other first" in answers["sponsor", "@other"]
+    assert answers["restart", ""].startswith("Restarting")
+    saved = bot.load_settings(str(tmp_path / "state.json"))
+    assert saved == {"disabled_sources": ["tiktok"], "sponsors": ["@mine"], "shorten": True, "paused": True}
+
+
+def test_only_network_failures_count_as_telegram_being_unreachable(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+    monkeypatch.setattr(bot, "TELEGRAM_CHECK_SECONDS", 0)
+    answers = [bot.InvalidToken("x"), bot.NetworkError("down"), bot.NetworkError("down"), None]
+    seen = []
+
+    class Checked:
+        async def get_me(self, **kwargs):
+            seen.append(rows(bot, "SELECT kind, ended_at IS NULL FROM downtimes"))
+            if not answers:
+                raise asyncio.CancelledError
+            answer = answers.pop(0)
+            if answer:
+                raise answer
+
+    try:
+        asyncio.run(bot.watch_telegram(Checked()))
+    except asyncio.CancelledError:
+        pass
+    down = ("Telegram unreachable", 1)
+    assert seen == [[], [], [down], [down], [("Telegram unreachable", 0)]]

@@ -44,6 +44,16 @@ def redact(text: str) -> str:
     return text
 
 
+def error_label(error: object) -> str:
+    """The first line of an error for the statistics, so equal failures group together:
+    without secrets, links, file paths and the media id that yt-dlp puts in front."""
+    label = redact(re.sub(r"\x1b\[[\d;]*m", "", str(error))).strip() or type(error).__name__
+    label = label.splitlines()[0].removeprefix("ERROR: ").split("; please report")[0]
+    label = re.sub(r"^\[([^\]\s]+)\] (?:[^\s:]+|(?<=search\] ).*?): ", r"[\1] ", label)
+    label = re.sub(r"""(['"])/.*?\1""", "<path>", URL_RE.sub("<link>", label))
+    return label[:160]
+
+
 def is_public_http_url(url: str) -> bool:
     """True for http(s) addresses that do not point inside the server's own
     network. Names are checked here; `resolves_publicly` checks what a name
@@ -327,7 +337,7 @@ def normalize_channel(value: str) -> str | None:
 
 def load_settings(path: str) -> dict:
     """Saved admin settings; defaults when the file is missing or unreadable."""
-    settings = {"disabled_sources": [], "sponsors": [], "shorten": True}
+    settings = {"disabled_sources": [], "sponsors": [], "shorten": True, "paused": False}
     try:
         with open(path, encoding="utf-8") as handle:
             saved = json.load(handle)
@@ -337,6 +347,7 @@ def load_settings(path: str) -> dict:
         settings["disabled_sources"] = [s for s in saved.get("disabled_sources", []) if s in SOURCES]
         settings["sponsors"] = [c for c in map(normalize_channel, saved.get("sponsors", [])) if c]
         settings["shorten"] = saved.get("shorten") is not False
+        settings["paused"] = saved.get("paused") is True
     return settings
 
 

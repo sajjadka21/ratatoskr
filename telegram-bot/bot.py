@@ -19,6 +19,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
@@ -31,7 +32,7 @@ import httpx
 import yt_dlp
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
-from telegram.error import BadRequest, Forbidden, InvalidToken, RetryAfter, TelegramError
+from telegram.error import BadRequest, Forbidden, InvalidToken, NetworkError, RetryAfter, TelegramError
 from telegram.ext import (
     Application,
     ApplicationHandlerStop,
@@ -51,6 +52,7 @@ from core import (
     decode_choice,
     default_choice,
     direct_file_name,
+    error_label,
     extract_url,
     human_size,
     is_direct_file,
@@ -232,6 +234,9 @@ async def missing_sponsors(context: ContextTypes.DEFAULT_TYPE, user_id: int) -> 
     return missing
 
 
+OVER_LIMIT, NO_HOST = "the file is over the size limit", "no file host took the file"
+
+
 class TooBig(Exception):
     """The file is over link_limit(), given as the argument."""
 
@@ -341,6 +346,9 @@ async def handle_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: st
         log.info("rejected %s: its name does not resolve to public addresses", url)
         await message.reply_text(text(lang, "bad_link"))
         return
+    if settings["paused"]:
+        await message.reply_text(text(lang, "paused"))
+        return
     if source_of(url) in settings["disabled_sources"]:
         log.info("rejected %s: source %s is switched off", url, source_of(url))
         await message.reply_text(text(lang, "source_off"))
@@ -376,6 +384,7 @@ async def handle_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: st
                 return
             meta = await asyncio.to_thread(fetch_spotify, url)
             if not meta:
+                record_event("spotify", "probe", "no track details on the Spotify page", user_id=user_id)
                 await note.edit_text(text(lang, "spotify_none"))
                 return
             spotify_name = f"{meta[1]} — {meta[0]}" if meta[1] else meta[0]
@@ -385,10 +394,12 @@ async def handle_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: st
         info = await asyncio.to_thread(probe, target)
     except Exception as error:  # noqa: BLE001 - any failure reads as "cannot read"
         log.warning("probe failed for %s: %s", target, error, exc_info=log.isEnabledFor(logging.DEBUG))
+        record_event(source_of(url), "probe", error, user_id=user_id)
         await note.edit_text(text(lang, "cannot_read"))
         return
     if not info:
         log.info("probe of %s found nothing", target)
+        record_event(source_of(url), "probe", "nothing found at the link", user_id=user_id)
         await note.edit_text(text(lang, "cannot_read"))
         return
     if not await media_is_public(info):
@@ -491,6 +502,41 @@ def download_status(lang: str | None, progress: dict, key: str = "downloading") 
     return body
 
 
+def progress_hook(progress: dict, status: dict) -> None:
+    """yt-dlp's progress hook: keep `status` for the message, and add up the finished
+    transfers (video and audio come separately) for the download speed."""
+    progress.update(status)
+    if status.get("status") == "finished" and status.get("elapsed"):
+        size = status.get("downloaded_bytes") or status.get("total_bytes") or 0
+        progress["fetched"] = progress.get("fetched", 0) + size
+        progress["fetch_seconds"] = progress.get("fetch_seconds", 0) + status["elapsed"]
+
+
+class Job:
+    """One delivery, measured for the statistics and saved by done()."""
+
+    def __init__(self, user_id: int, source: str, kind: str):
+        self.user_id, self.source, self.kind = user_id, source, kind
+        self.started, self.waited, self.cached, self.progress = time.monotonic(), 0.0, False, {}
+
+    async def take_slot(self, slot: AsyncExitStack, note, lang: str | None) -> bool:
+        """Put a download slot on `slot`, timing the queue. Whether it had to wait."""
+        asked = time.monotonic()
+        waited = await slot.enter_async_context(download_slot(note, lang))
+        self.waited = time.monotonic() - asked
+        return waited
+
+    def fetched(self, size: int, started: float) -> None:
+        self.progress.update(fetched=size, fetch_seconds=time.monotonic() - started)
+
+    def done(self, error: object = None) -> None:
+        record_event(
+            self.source, self.kind, error, user_id=self.user_id, cached=self.cached,
+            size=self.progress.get("fetched", 0), transfer=self.progress.get("fetch_seconds", 0),
+            waited=self.waited, seconds=time.monotonic() - self.started,
+        )
+
+
 def track(progress: dict, done: int, total: int, started: float) -> None:
     """Fill `progress` the way a yt-dlp progress hook does, from the bytes done so far."""
     speed = done / max(time.monotonic() - started, 0.001)
@@ -526,6 +572,7 @@ async def send_direct_file(context: ContextTypes.DEFAULT_TYPE, user_id: int, lan
     False for pages and for links that fail before any file shows up, so yt-dlp can try them."""
     directory = tempfile.mkdtemp(prefix="ratatosk-")
     busy_users.add(user_id)
+    job = Job(user_id, source_of(url), "file")
     found = False
     slot = AsyncExitStack()  # a download slot, taken once the link turns out to be a file
     has_slot = False
@@ -554,7 +601,7 @@ async def send_direct_file(context: ContextTypes.DEFAULT_TYPE, user_id: int, lan
                         queued = download_slots.locked()
                         if queued:
                             await response.aclose()  # not held open while waiting in the queue
-                        await slot.enter_async_context(download_slot(note, lang))
+                        await job.take_slot(slot, note, lang)
                         if queued:
                             continue  # ask again now that it is our turn
                     path = Path(directory) / direct_file_name(url, response.headers.get("content-disposition"))
@@ -570,31 +617,32 @@ async def send_direct_file(context: ContextTypes.DEFAULT_TYPE, user_id: int, lan
                                     raise TooBig(limit)
                                 handle.write(chunk)
                                 track(progress, written, size, started)
+                    job.fetched(written, started)
                     break
             else:
                 return False  # too many redirects; let yt-dlp have a go
         if written > UPLOAD_LIMIT:
-            record_download(source_of(url), await send_as_link(note, lang, path))
+            job.done(None if await send_as_link(note, lang, path) else NO_HOST)
             return True
         async with showing(note, upload_status(lang, path)):
             with path.open("rb") as handle:
                 await context.bot.send_document(chat_id=note.chat_id, document=handle, filename=path.name)
         log.info("delivered direct file %s (%s) to user %s", path.name, human_size(written), user_id)
-        record_download(source_of(url), True)
+        job.done()
         await note.delete()
     except BadLink as error:
         log.info("rejected %s: redirect to a non-public address %s", url, error)
         await note.edit_text(text(lang, "bad_link"))
     except TooBig as error:
         log.info("direct file %s is over the link limit", url)
-        record_download(source_of(url), False)
+        job.done(OVER_LIMIT)
         await note.edit_text(text(lang, "file_too_big", limit=human_size(error.args[0])))
     except Exception as error:  # noqa: BLE001
         if not found:
             log.debug("direct file check of %s failed: %r", url, error)
             return False
         log.warning("direct file %s failed: %s", url, error, exc_info=log.isEnabledFor(logging.DEBUG))
-        record_download(source_of(url), False)
+        job.done(error)
         try:
             await note.edit_text(text(lang, "failed"))
         except Exception:  # noqa: BLE001
@@ -664,7 +712,7 @@ def upload_file(path: Path, progress: dict | None = None) -> str:
         else:
             log.info("uploaded %s to %s", path.name, host)
             return url
-    raise RuntimeError("no file host took the file")
+    raise RuntimeError(NO_HOST)
 
 
 def shorten(url: str) -> str:
@@ -716,6 +764,9 @@ async def on_file(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     lang = language(update)
     user_id = update.effective_user.id
+    if settings["paused"]:
+        await update.message.reply_text(text(lang, "paused"))
+        return
     if user_id in busy_users:
         await update.message.reply_text(text(lang, "busy"))
         return
@@ -736,8 +787,8 @@ async def on_file_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     lang = language(update)
     user_id = update.effective_user.id
-    if user_id in busy_users:
-        await query.answer(text(lang, "busy"))
+    if settings["paused"] or user_id in busy_users:
+        await query.answer(text(lang, "paused" if settings["paused"] else "busy"))
         return
     await query.answer()
     await send_file_link(context, user_id, lang, query.data[2:], query.message)
@@ -749,10 +800,12 @@ async def send_file_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang:
     busy_users.add(user_id)
     directory = tempfile.mkdtemp(prefix="ratatosk-")
     slot = AsyncExitStack()
+    job = Job(user_id, "upload", "link")
     try:
         row = USER_STORE.file_link(context.bot.id, unique_id)
         if row and row["expires_at"] - LINK_MARGIN > time.time():
             log.info("file %s: link still valid", unique_id)
+            job.cached = True
         else:
             if not row:
                 if message is None:  # a button for a file the database does not know
@@ -769,11 +822,13 @@ async def send_file_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang:
                        "file_id": attachment.file_id, "file_name": attachment_name(attachment)}
             else:
                 await note.edit_text(text(lang, "link_making"))
-            if await slot.enter_async_context(download_slot(note, lang)):
+            if await job.take_slot(slot, note, lang):
                 await note.edit_text(text(lang, "link_making"))
             path = Path(directory) / row["file_name"]
+            started = time.monotonic()
             file = await context.bot.get_file(row["file_id"])
             await file.download_to_drive(path)
+            job.fetched(path.stat().st_size, started)
             row["url"], row["expires_at"] = await temp_link(note, lang, path)
             USER_STORE.put_file_link(context.bot.id, unique_id, row["chat_id"], row["message_id"], row["file_id"],
                                      row["file_name"], row["url"], row["expires_at"])
@@ -786,8 +841,10 @@ async def send_file_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang:
         except BadRequest as error:
             if "not modified" not in str(error).lower():  # the button under a link that still works
                 raise
+        job.done()
     except Exception as error:  # noqa: BLE001
         log.warning("file link for %s failed: %s", unique_id, error, exc_info=log.isEnabledFor(logging.DEBUG))
+        job.done(error)
         refused = isinstance(error, BadRequest) and "file is too big" in str(error).lower()
         try:
             await note.edit_text(text(lang, "link_refused" if refused else "failed"))
@@ -816,7 +873,7 @@ def download(
     limit = link_limit(directory)
     options["max_filesize"] = limit
     if progress is not None:
-        options["progress_hooks"] = [progress.update]  # runs in the download thread; the bot reads it
+        options["progress_hooks"] = [partial(progress_hook, progress)]  # runs in the download thread; the bot reads it
     if choice.kind == "subs":
         language, auto = subtitles
         options.update({
@@ -882,8 +939,8 @@ async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     lang = language(update)
     user_id = update.effective_user.id
     # Checked before taking the entry, so these buttons still work after the running download.
-    if user_id in busy_users:
-        await query.answer(text(lang, "busy"))
+    if settings["paused"] or user_id in busy_users:
+        await query.answer(text(lang, "paused" if settings["paused"] else "busy"))
         return
     decoded = decode_choice(query.data)
     pending = context.user_data.get("pending", {})
@@ -935,6 +992,7 @@ async def deliver(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: str | 
     if choice.kind == "subs":  # the language depends on who asked
         cache_key += f":{entry['subtitles'][0]}"
     busy_users.add(user_id)
+    job = Job(user_id, entry["source"], choice.kind)
     delivered = False
     try:
         if MEDIA_CACHE:
@@ -951,8 +1009,8 @@ async def deliver(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: str | 
                         from_chat_id=MEDIA_CACHE.chat_id,
                         message_id=message_id,
                     )
-                    delivered = True
-                    record_download(entry["source"], True)
+                    delivered = job.cached = True
+                    job.done()
                     await note.delete()
                     return
                 except Exception as error:  # noqa: BLE001 - cache message may be deleted
@@ -967,26 +1025,25 @@ async def deliver(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: str | 
         directory = tempfile.mkdtemp(prefix="ratatosk-")
         slot = AsyncExitStack()
         try:
-            await slot.enter_async_context(download_slot(note, lang))
-            progress: dict = {}
+            await job.take_slot(slot, note, lang)
             try:
-                async with showing(note, partial(download_status, lang, progress)):
+                async with showing(note, partial(download_status, lang, job.progress)):
                     path = await asyncio.to_thread(
-                        download, entry["target"], choice, directory, entry.get("subtitles"), progress
+                        download, entry["target"], choice, directory, entry.get("subtitles"), job.progress
                     )
             except TooBig as error:
                 log.info("%s is over the link limit for %s", entry["target"], choice)
-                record_download(entry["source"], False)
+                job.done(OVER_LIMIT)
                 await note.edit_text(text(lang, "too_big", limit=human_size(error.args[0])))
                 return
             except Exception as error:  # noqa: BLE001
                 log.warning("download of %s failed: %s", entry["target"], error, exc_info=log.isEnabledFor(logging.DEBUG))
-                record_download(entry["source"], False)
+                job.done(error)
                 await note.edit_text(text(lang, "failed"))
                 return
             if path.stat().st_size > UPLOAD_LIMIT:
                 delivered = await send_as_link(note, lang, path)
-                record_download(entry["source"], delivered)
+                job.done(None if delivered else NO_HOST)
                 return
             name = safe_filename(path.name)
             log.info("uploading %s (%s) to user %s", name, human_size(path.stat().st_size), user_id)
@@ -1008,16 +1065,16 @@ async def deliver(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: str | 
                     await send_file(context, note.chat_id, path, choice, entry["title"])
             delivered = True
             log.info("delivered %s to user %s in %.1fs", name, user_id, time.monotonic() - started)
-            record_download(entry["source"], True)
+            job.done()
             await note.delete()
         finally:
             await slot.aclose()
             shutil.rmtree(directory, ignore_errors=True)
-    except Exception:  # noqa: BLE001
+    except Exception as error:  # noqa: BLE001
         log.exception("sending failed")
         if delivered:  # only the cleanup after delivery failed
             return
-        record_download(entry["source"], False)
+        job.done(error)
         try:
             await note.edit_text(text(lang, "failed"))
         except Exception:  # noqa: BLE001
@@ -1060,11 +1117,11 @@ async def on_setting(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     await query.edit_message_text(text(lang, "settings_saved", choice=format_label(lang, value)))
 
 
-def record_download(source: str, ok: bool) -> None:
+def record_event(source: str, kind: str, error: object = None, **measured) -> None:
     try:
-        USER_STORE.record_download(source, ok)
+        USER_STORE.record_event(source, kind, None if error is None else error_label(error), **measured)
     except Exception:  # noqa: BLE001 - stats must not block delivery
-        log.exception("recording download stats failed")
+        log.exception("recording statistics failed")
 
 
 def save() -> str:
@@ -1103,6 +1160,7 @@ def admin_view(notice: str = "") -> tuple[str, InlineKeyboardMarkup]:
         table([
             ("Uptime", f"{uptime // 86400}d {uptime % 86400 // 3600}h {uptime % 3600 // 60}m"),
             ("yt-dlp", yt_dlp.version.__version__),
+            ("Downloads", "paused" if settings["paused"] else "on"),
             ("Running", len(busy_users)),
             ("Proxy", "on" if PROXY_URL else "off"),
             ("Short links", ("on" if settings["shorten"] else "off") if XLGL_API_KEY else "no key"),
@@ -1133,6 +1191,7 @@ def admin_view(notice: str = "") -> tuple[str, InlineKeyboardMarkup]:
     if XLGL_API_KEY:
         state = "🟢" if settings["shorten"] else "🔴"
         keyboard.append([InlineKeyboardButton(f"{state} short links (xl.gl)", callback_data="p:short")])
+    keyboard.append([InlineKeyboardButton("▶️ Resume downloads" if settings["paused"] else "⏸ Pause downloads", callback_data="p:pause")])
     keyboard += [[InlineKeyboardButton(f"✖ {c}", callback_data=f"p:rm:{c}")] for c in sponsors]
     keyboard.append([
         InlineKeyboardButton("📢 Broadcast", callback_data="b:new"),
@@ -1146,30 +1205,36 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE, notice
     await update.message.reply_text(body, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
 
+def change_setting(who: str, action: str, value: str) -> str:
+    """Apply one admin change, from /admin or the TUI, and say what happened; '' when there is nothing to change."""
+    if action == "src" and value in SOURCES:
+        disabled = [s for s in settings["disabled_sources"] if s != value]
+        if value not in settings["disabled_sources"]:
+            disabled.append(value)
+        settings["disabled_sources"] = disabled
+        notice = f"{value} is now {'off' if value in disabled else 'on'}."
+    elif action == "short" and XLGL_API_KEY:
+        settings["shorten"] = not settings["shorten"]
+        notice = f"Short links are now {'on' if settings['shorten'] else 'off'}."
+    elif action == "pause":
+        settings["paused"] = not settings["paused"]
+        notice = f"Downloads are now {'paused' if settings['paused'] else 'on'}."
+    elif action == "rm" and value in settings["sponsors"]:
+        settings["sponsors"].remove(value)
+        notice = f"Removed {value}."
+    else:
+        return ""
+    log.info("%s changed a setting: %s", who, notice)
+    return save() or notice
+
+
 async def on_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if update.effective_user.id not in ADMINS:  # callback_data is user input; the panel may be forwarded
         await query.answer()
         return
     action, _, value = query.data[2:].partition(":")
-    notice = ""
-    if action == "src" and value in SOURCES:
-        disabled = [s for s in settings["disabled_sources"] if s != value]
-        if value not in settings["disabled_sources"]:
-            disabled.append(value)
-        settings["disabled_sources"] = disabled
-        state = "off" if value in disabled else "on"
-        log.info("admin %s turned %s %s", update.effective_user.id, value, state)
-        notice = save() or f"{value} is now {state}."
-    elif action == "short" and XLGL_API_KEY:
-        settings["shorten"] = not settings["shorten"]
-        state = "on" if settings["shorten"] else "off"
-        log.info("admin %s turned short links %s", update.effective_user.id, state)
-        notice = save() or f"Short links are now {state}."
-    elif action == "rm" and value in settings["sponsors"]:
-        settings["sponsors"].remove(value)
-        log.info("admin %s removed sponsor %s", update.effective_user.id, value)
-        notice = save() or f"Removed {value}."
+    notice = change_setting(f"admin {update.effective_user.id}", action, value)
     await query.answer(notice or None)
     body, keyboard = admin_view()
     try:
@@ -1206,6 +1271,78 @@ async def admin_sponsor(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     settings["sponsors"].append(channel)
     log.info("admin %s added sponsor %s", update.effective_user.id, channel)
     await admin_panel(update, context, save() or f"✅ Added {channel}.")
+
+
+BEAT_SECONDS = 5  # how often the TUI's view of the bot is refreshed
+TELEGRAM_CHECK_SECONDS = 30
+
+
+def live_status(apps: list[Application]) -> dict:
+    """What the TUI shows about the running bot."""
+    return {
+        "settings": settings, "short_links": bool(XLGL_API_KEY), "yt_dlp": yt_dlp.version.__version__,
+        "running": max(0, len(busy_users) - len(queue)), "queued": len(queue), "slots": MAX_DOWNLOADS,
+        "bots": {str(app.bot.id): app.bot.username for app in apps},
+    }
+
+
+async def run_command(bot, action: str, value: str) -> str:
+    """Do what the TUI asked for; the answer is shown there."""
+    if action != "sponsor":
+        return change_setting("TUI", action, value) or "Nothing to change."
+    channel = normalize_channel(value)
+    if not channel:
+        return f"{value} is not a public channel name."
+    if channel in settings["sponsors"]:
+        return f"{channel} is already a sponsor."
+    try:  # membership can only be checked where the bot is an admin
+        member = await bot.get_chat_member(channel, bot.id, read_timeout=10, connect_timeout=10)
+    except TelegramError:
+        member = None
+    if not member or member.status != "administrator":
+        return f"Make the bot an admin of {channel} first."
+    settings["sponsors"].append(channel)
+    log.info("TUI added sponsor %s", channel)
+    return save() or f"Added {channel}."
+
+
+async def heartbeat(apps: list[Application]) -> None:
+    """Report to the TUI and carry out its commands. Returns only when it asks for a restart.
+    The database is used in threads, because a slow disk must not hold up the bots."""
+    beat_at = 0.0
+    while True:
+        try:
+            commands = await asyncio.to_thread(USER_STORE.take_commands)
+            for command_id, action, value in commands:
+                if action == "restart":
+                    log.info("TUI asked for a restart")
+                    await asyncio.to_thread(USER_STORE.finish_command, command_id, "Restarting once running downloads end.")
+                    return
+                result = await run_command(apps[0].bot, action, value)
+                await asyncio.to_thread(USER_STORE.finish_command, command_id, result)
+            if commands or time.monotonic() - beat_at >= BEAT_SECONDS:
+                await asyncio.to_thread(USER_STORE.beat, live_status(apps))
+                beat_at = time.monotonic()
+        except Exception as error:  # noqa: BLE001 - the bots work without the TUI
+            log.warning("heartbeat failed: %s", error)
+        await asyncio.sleep(1)
+
+
+async def watch_telegram(bot) -> None:
+    """Record when Telegram cannot be reached. One bot is enough: they share the network."""
+    while True:
+        reachable = True
+        try:
+            await bot.get_me(read_timeout=10, connect_timeout=10)
+        except NetworkError:
+            reachable = False
+        except Exception as error:  # noqa: BLE001 - an answer, even a refusal, means it is reachable
+            log.debug("Telegram check: %s", error)
+        try:
+            await asyncio.to_thread(USER_STORE.telegram_reachable, reachable)
+        except Exception as error:  # noqa: BLE001
+            log.warning("recording Telegram's state failed: %s", error)
+        await asyncio.sleep(TELEGRAM_CHECK_SECONDS if reachable else TELEGRAM_CHECK_SECONDS / 3)
 
 
 BROADCAST_RATE = 25  # messages a second, under Telegram's ~30/s bulk limit
@@ -1431,6 +1568,7 @@ def log_startup() -> None:
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
         log.error("handling an update failed", exc_info=context.error)
+        record_event("bot", "bot", context.error)
         if isinstance(update, Update) and update.effective_message and update.effective_chat \
                 and update.effective_chat.type == "private":
             await update.effective_message.reply_text(text(language(update), "error"))
@@ -1469,7 +1607,9 @@ def main() -> None:
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     log_startup()
     USER_STORE.adopt_legacy_data(int(tokens[0].partition(":")[0]))
-    asyncio.run(run([build_app(token) for token in tokens]))
+    if asyncio.run(run([build_app(token) for token in tokens])):
+        # In place, not by exiting: this also works without Docker and keeps the TUI's container alive.
+        os.execv(sys.executable, [sys.executable, *sys.argv])
 
 
 def build_app(token: str) -> Application:
@@ -1507,14 +1647,15 @@ def build_app(token: str) -> Application:
     return app
 
 
-async def run(apps: list[Application]) -> None:
+async def run(apps: list[Application]) -> bool:
     """Serve every bot from this one process until a stop signal arrives. All of them share
-    the event loop, and with it the download queue, the busy users and the broadcast lock."""
+    the event loop, and with it the download queue, the busy users and the broadcast lock.
+    Returns whether the TUI asked for a restart."""
     stop, loop = asyncio.Event(), asyncio.get_running_loop()
     stop_signals = (signal.SIGINT, signal.SIGTERM, signal.SIGABRT)
     for name in stop_signals:
         loop.add_signal_handler(name, stop.set)
-    running = []
+    running, tasks = [], []
     try:
         for number, app in enumerate(apps, 1):
             try:
@@ -1532,8 +1673,16 @@ async def run(apps: list[Application]) -> None:
             log.info("bot @%s is running", app.bot.username)
         if not running:
             raise SystemExit("Telegram rejected every token in TELEGRAM_BOT_TOKEN.")
-        await stop.wait()
+        try:
+            USER_STORE.mark_started(live_status(running))
+        except Exception:  # noqa: BLE001 - statistics must not keep the bots down
+            log.exception("recording the start failed")
+        tasks = [asyncio.create_task(c) for c in (stop.wait(), heartbeat(running), watch_telegram(running[0].bot))]
+        await asyncio.wait(tasks[:2], return_when=asyncio.FIRST_COMPLETED)
+        return not stop.is_set()
     finally:
+        for task in tasks:
+            task.cancel()
         for name in stop_signals:  # a second signal ends the process without waiting for jobs
             loop.remove_signal_handler(name)
         for app in running:  # first stop taking work everywhere, then let running jobs finish

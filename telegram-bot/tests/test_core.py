@@ -9,6 +9,7 @@ from core import (  # noqa: E402
     decode_choice,
     default_choice,
     direct_file_name,
+    error_label,
     extract_url,
     human_size,
     is_direct_file,
@@ -174,10 +175,10 @@ def test_channel_names_are_normalized():
 
 def test_settings_survive_a_restart_and_bad_files_fall_back(tmp_path):
     path = str(tmp_path / "state.json")
-    defaults = {"disabled_sources": [], "sponsors": [], "shorten": True}
+    defaults = {"disabled_sources": [], "sponsors": [], "shorten": True, "paused": False}
     assert load_settings(path) == defaults
-    save_settings(path, {"disabled_sources": ["tiktok"], "sponsors": ["@chan_one"], "shorten": False})
-    assert load_settings(path) == {"disabled_sources": ["tiktok"], "sponsors": ["@chan_one"], "shorten": False}
+    save_settings(path, {"disabled_sources": ["tiktok"], "sponsors": ["@chan_one"], "shorten": False, "paused": True})
+    assert load_settings(path) == {"disabled_sources": ["tiktok"], "sponsors": ["@chan_one"], "shorten": False, "paused": True}
     (tmp_path / "state.json").write_text('{"disabled_sources": ["nope"], "sponsors": ["bad name"]}')
     assert load_settings(path) == defaults
     (tmp_path / "state.json").write_text("not json")
@@ -235,3 +236,17 @@ def test_subtitle_track_prefers_user_language_then_written_subtitles():
     assert subtitle_track({"automatic_captions": {"de": []}, "language": "de"}, None) == ("de", True)
     assert subtitle_track({"subtitles": {"live_chat": []}}, "en") is None
     assert subtitle_track({}, "en") is None
+
+
+def test_error_labels_group_failures_and_hide_what_was_asked_for():
+    for error, expected in (
+        ("\x1b[0;31mERROR:\x1b[0m [youtube] dQw4: Video unavailable; please report this issue on x", "[youtube] Video unavailable"),
+        ("ERROR: [youtube:search] some artist song: HTTP Error 403: Forbidden", "[youtube:search] HTTP Error 403: Forbidden"),
+        ("[generic] Unable to download webpage: timed out", "[generic] Unable to download webpage: timed out"),
+        ("Unsupported URL: https://example.com/private?id=1", "Unsupported URL: <link>"),
+        (OSError(28, "No space left on device", "/tmp/x/My video.mp4"), "[Errno 28] No space left on device: <path>"),
+        (ValueError(), "ValueError"),
+        ("first\nsecond", "first"),
+    ):
+        assert error_label(error) == expected
+    assert "secret" not in error_label("failed at 12345678:secretsecretsecretsecretsecret1234")

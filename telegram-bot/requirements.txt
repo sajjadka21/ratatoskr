@@ -1,2 +1,3 @@
 python-telegram-bot[socks]==22.*
 yt-dlp[default,deno]
+textual==8.*

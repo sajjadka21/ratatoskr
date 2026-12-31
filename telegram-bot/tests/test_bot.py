@@ -931,3 +931,22 @@ def test_text_falls_back_to_english_for_unsupported_languages():
     assert bot.text("ru-RU", "failed") == bot.text("ru", "failed") != bot.text("en", "failed")
     assert bot.text("fa-IR", "failed") == bot.text("fa", "failed") != bot.text("en", "failed")
     assert bot.text("de", "failed") == bot.text(None, "failed") == bot.text("en", "failed")
+
+
+def test_every_button_reaches_its_own_handler(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    app = bot.build_app("1:aa")
+
+    def handler_of(data):
+        update = bot.Update.de_json(
+            {"update_id": 1, "callback_query": {"id": "1", "chat_instance": "1", "data": data,
+                                                "from": {"id": 7, "is_bot": False, "first_name": "u"}}}, app.bot)
+        return next(h.callback for h in app.handlers[0] if h.check_update(update))
+
+    for kind in ("video", "audio", "gif", "subs"):
+        assert handler_of(bot.Choice(kind).encode("t-_k")) is bot.on_choice, kind
+    for value in bot.DEFAULT_FORMATS:
+        assert handler_of(f"s:{value}") is bot.on_setting
+    for data, callback in (("l:ru", bot.on_language), ("j:t-_k", bot.on_joined), ("p:src:youtube", bot.on_admin),
+                           ("b:del:1", bot.on_broadcast), ("f:u1", bot.on_file_link)):
+        assert handler_of(data) is callback

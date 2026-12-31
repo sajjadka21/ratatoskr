@@ -1493,7 +1493,8 @@ def build_app(token: str) -> Application:
     app.add_handler(MessageHandler(admin_only & ~filters.COMMAND, on_broadcast_draft), group=-1)
     app.add_handler(CommandHandler("settings", settings_menu, filters=private))
     app.add_handler(CommandHandler("language", language_menu, filters=private))
-    app.add_handler(CallbackQueryHandler(on_setting, pattern=r"^s:"))
+    # Without a second colon: "s:0:token" is a subtitles choice, for on_choice.
+    app.add_handler(CallbackQueryHandler(on_setting, pattern=r"^s:[^:]*$"))
     app.add_handler(CallbackQueryHandler(on_language, pattern=r"^l:"))
     app.add_handler(CallbackQueryHandler(on_joined, pattern=r"^j:"))
     app.add_handler(CallbackQueryHandler(on_admin, pattern=r"^p:"))

@@ -153,6 +153,50 @@ def spotify_search_query(title: str, artist: str) -> str:
     return f"ytsearch1:{words}"
 
 
+# --- profile pictures -----------------------------------------------------
+
+PROFILE_RE = re.compile(
+    r"^https?://(?:(?:www|m|mobile)\.)?(?:"
+    r"(?:twitter|x)\.com/(\w{1,15})(?:/(?:photo|header_photo))?"
+    r"|instagram\.com/([\w.]{1,30})"
+    r")/?(?:[?#]|$)",
+    re.IGNORECASE | re.ASCII,
+)
+# Pages of the sites themselves that look like a profile address.
+NOT_PROFILES = {
+    "about", "accounts", "compose", "direct", "download", "explore", "home", "i", "intent", "jobs", "login", "messages",
+    "notifications", "p", "privacy", "reel", "reels", "search", "settings", "share", "signup", "stories", "tos", "tv",
+}
+
+
+def profile_name(url: str) -> str | None:
+    """The account in a link to an Instagram or Twitter profile; None for any other link."""
+    match = PROFILE_RE.match(url)
+    name = match and (match.group(1) or match.group(2))
+    return name if name and name.lower() not in NOT_PROFILES else None
+
+
+def twitter_pictures(answer: dict) -> dict[str, str]:
+    """Full-size avatar and banner addresses from Twitter's answer about an account;
+    empty when it is missing or suspended."""
+    user = (answer["data"].get("user_result_by_screen_name") or {}).get("result") or {}
+    pictures = {kind: (user.get(kind) or {}).get("image_url") for kind in ("avatar", "banner")}
+    # Without "_normal" (48 pixels) the address is the picture as it was uploaded.
+    return {kind: re.sub(r"_normal(?=\.\w+$)", "", url) for kind, url in pictures.items() if url}
+
+
+def instagram_pictures(page: str, name: str) -> dict[str, str]:
+    """The largest avatar address in an account's story page; empty when the page does not show the account."""
+    for escaped, plain in (("\\/", "/"), ("\\u0025", "%"), ("\\u0026", "&"), ("&amp;", "&")):
+        page = page.replace(escaped, plain)
+    user = re.search(rf'"profile_pic_url":"([^"]+)","username":"{re.escape(name)}"', page, re.IGNORECASE)
+    if not user:
+        return {}
+    # Each size has its own signed address, so only the sizes on the page can be fetched.
+    sizes = re.findall(re.escape(user.group(1).split("?")[0]) + r'\?[^"\s]*', page)
+    return {"avatar": max(sizes, key=lambda url: int((re.findall(r"_s(\d+)x", url) or [0])[0]), default=user.group(1))}
+
+
 # --- choices -------------------------------------------------------------
 
 KIND_CODES = {"video": "v", "audio": "a", "gif": "g", "subs": "s"}

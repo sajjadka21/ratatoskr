@@ -403,7 +403,7 @@ class Dashboard(App):
             bars([(name(s), [(n - f, OK), (f, BAD)], share_of(n, total)) for s, n, f in rows], self.inner("platforms") - 34)
             + Text.assemble(("\n█", OK), " delivered  ", ("█", BAD), " failed") if rows else "no downloads in this period")
         kinds = q(f"SELECT kind, count(*) FROM events WHERE {JOBS} AND ts >= ? GROUP BY 1 ORDER BY 2 DESC, 1", since)
-        names = {"subs": "subtitles", "file": "direct file", "link": "file to link"}
+        names = {"subs": "subtitles", "file": "direct file", "link": "file to link", "profile": "profile pictures"}
         self.boxes["formats"].update(
             bars([(names.get(k, k), [(n, PALETTE[i % len(PALETTE)])], share_of(n, total)) for i, (k, n) in enumerate(kinds)],
                  self.inner("formats") - 34) if kinds else "no downloads in this period")

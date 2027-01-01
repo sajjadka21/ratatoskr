@@ -12,6 +12,7 @@ from core import (  # noqa: E402
     error_label,
     extract_url,
     human_size,
+    instagram_pictures,
     is_direct_file,
     is_public_host,
     is_public_http_url,
@@ -23,6 +24,7 @@ from core import (  # noqa: E402
     offered_heights,
     parse_buttons,
     parse_spotify_track,
+    profile_name,
     progress_text,
     redact,
     resolved_addresses_are_public,
@@ -32,6 +34,7 @@ from core import (  # noqa: E402
     spotify_kind,
     spotify_search_query,
     subtitle_track,
+    twitter_pictures,
     video_format,
 )
 
@@ -250,3 +253,39 @@ def test_error_labels_group_failures_and_hide_what_was_asked_for():
     ):
         assert error_label(error) == expected
     assert "secret" not in error_label("failed at 12345678:secretsecretsecretsecretsecret1234")
+
+
+def test_profile_links_are_told_from_posts_and_site_pages():
+    for url, name in (
+        ("https://x.com/nasa", "nasa"), ("https://twitter.com/NASA/?s=20", "NASA"), ("https://mobile.twitter.com/nasa", "nasa"),
+        ("https://x.com/nasa/photo", "nasa"), ("https://x.com/nasa/header_photo", "nasa"),
+        ("https://www.instagram.com/nat.geo_1/?igsh=abc", "nat.geo_1"), ("https://instagram.com/nasa#x", "nasa"),
+        ("https://x.com/nasa/status/1", None), ("https://x.com/home", None), ("https://x.com/", None),
+        ("https://www.instagram.com/p/abc/", None), ("https://www.instagram.com/reels/", None),
+        ("https://www.instagram.com/nasa/reels/", None), ("https://www.instagram.com/stories/nasa/", None),
+        ("https://help.x.com/en", None), ("https://notx.com/nasa", None), ("https://x.com.evil.example/nasa", None),
+    ):
+        assert profile_name(url) == name, url
+
+
+def test_twitter_pictures_are_full_size_and_missing_ones_left_out():
+    def answer(**user):
+        return {"data": {"user_result_by_screen_name": {"result": user}}}
+
+    avatar, banner = {"image_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg"}, {"image_url": "https://pbs.twimg.com/profile_banners/1/2"}
+    full = "https://pbs.twimg.com/profile_images/1/a.jpg"
+    assert twitter_pictures(answer(avatar=avatar, banner=banner)) == {"avatar": full, "banner": banner["image_url"]}
+    assert twitter_pictures(answer(avatar=avatar, banner={})) == {"avatar": full}
+    assert twitter_pictures(answer(__typename="UserUnavailable")) == twitter_pictures({"data": {}}) == {}
+
+
+def test_instagram_picture_is_the_largest_of_the_right_account():
+    page = (
+        r'"viewer":{"profile_pic_url":"https:\/\/cdn.example\/me_n.jpg?stp=dst-jpg_s640x640_tt6&oh=0","username":"me"}'
+        r'"user":{"id":"1","profile_pic_url":"https:\/\/cdn.example\/nasa_n.jpg?stp=dst-jpg_s150x150_tt6&efg=a\u00253D&oh=1","username":"nasa"}'
+        '<img src="https://cdn.example/nasa_n.jpg?stp=dst-jpg_s240x240_tt6&amp;efg=a%3D&amp;oh=2" />'
+    )
+    assert instagram_pictures(page, "NASA") == {"avatar": "https://cdn.example/nasa_n.jpg?stp=dst-jpg_s240x240_tt6&efg=a%3D&oh=2"}
+    small = page.split("<img")[0]
+    assert instagram_pictures(small, "nasa") == {"avatar": "https://cdn.example/nasa_n.jpg?stp=dst-jpg_s150x150_tt6&efg=a%3D&oh=1"}
+    assert instagram_pictures(page, "nas") == {}

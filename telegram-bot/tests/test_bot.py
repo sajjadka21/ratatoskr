@@ -1127,3 +1127,83 @@ def test_only_network_failures_count_as_telegram_being_unreachable(tmp_path, mon
         pass
     down = ("Telegram unreachable", 1)
     assert seen == [[], [], [down], [down], [("Telegram unreachable", 0)]]
+
+
+class ProfileBot(FileBot):
+    async def send_document(self, chat_id, document, filename):
+        self.documents.append((chat_id, filename, document))
+
+
+def send_profile_link(bot, url):
+    context, note = with_bot(FakeContext()), FileNote()
+    context.bot = ProfileBot()
+    bot.last_request.clear()
+    asyncio.run(bot.handle_link(context, 7, "en", note, url))
+    assert 7 not in bot.busy_users
+    return context.bot.documents, note
+
+
+def test_a_profile_link_sends_its_pictures_or_says_why_not(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "PROXY_URL", "socks5h://proxy:1080")
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+    monkeypatch.setattr(bot, "fetch_profile", lambda source, name: [(f"{name}_avatar.jpg", b"abc"), (f"{name}_banner.jpg", b"de")])
+    documents, note = send_profile_link(bot, "https://x.com/nasa")
+    assert documents == [(7, "nasa_avatar.jpg", b"abc"), (7, "nasa_banner.jpg", b"de")] and note.deleted
+
+    async def refused(*args, **kwargs):
+        raise bot.BadRequest("nope")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ProfileBot, "send_document", refused)
+        _, note = send_profile_link(bot, "https://x.com/nasa")
+    assert note.edits == [bot.text("en", "failed")] and not note.deleted
+
+    def missing(source, name):
+        raise bot.yt_dlp.utils.ExtractorError("no profile picture found", expected=True)
+
+    monkeypatch.setattr(bot, "fetch_profile", missing)
+    documents, note = send_profile_link(bot, "https://www.instagram.com/nobody/")
+    assert not documents and note.edits == [bot.text("en", "cannot_read")]
+    assert rows(bot, "SELECT source, kind, error, bytes FROM events") == [
+        ("twitter", "profile", None, 5), ("twitter", "profile", "nope", 5), ("instagram", "probe", "no profile picture found", 0)]
+
+
+def test_profile_pictures_are_fetched_through_yt_dlp(tmp_path, monkeypatch):
+    from email.message import Message
+
+    bot = load_bot(tmp_path, monkeypatch)
+    page = b'"profile_pic_url":"https:\\/\\/cdn.example\\/n.jpg?stp=a_s150x150","username":"nasa"'
+    user = {"avatar": {"image_url": "https://pbs.twimg.com/a_normal.png"}, "banner": {"image_url": "https://pbs.twimg.com/b"}}
+    bodies = {
+        "https://www.instagram.com/stories/nasa/": ("text/html", page), "https://cdn.example/n.jpg?stp=a_s150x150": ("image/jpeg", b"ig"),
+        "https://pbs.twimg.com/a.png": ("image/png", b"av"), "https://pbs.twimg.com/b": ("image/jpeg", b"ba"),
+    }
+
+    class FakeYDL:
+        answer = {"data": {"user_result_by_screen_name": {"result": user}}}
+
+        def __init__(self, options):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get_info_extractor(self, key):
+            return type("IE", (), {"_call_api": lambda *args, **kwargs: FakeYDL.answer})()
+
+        def urlopen(self, request):
+            kind, body = bodies[getattr(request, "url", request)]
+            headers = Message()
+            headers["content-type"] = kind
+            return type("R", (), {"headers": headers, "read": lambda self: body})()
+
+    monkeypatch.setattr(bot.yt_dlp, "YoutubeDL", FakeYDL)
+    assert bot.fetch_profile("instagram", "nasa") == [("nasa_avatar.jpg", b"ig")]
+    assert bot.fetch_profile("twitter", "nasa") == [("nasa_avatar.png", b"av"), ("nasa_banner.jpg", b"ba")]
+    FakeYDL.answer = {"data": {}}
+    with pytest.raises(bot.yt_dlp.utils.ExtractorError):
+        bot.fetch_profile("twitter", "nasa")

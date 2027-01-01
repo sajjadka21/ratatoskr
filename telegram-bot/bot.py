@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import html
 import io
+import json
 import logging
 import mimetypes
 import os
@@ -30,6 +31,8 @@ from urllib.parse import urlparse
 
 import httpx
 import yt_dlp
+from yt_dlp.networking import Request
+from yt_dlp.networking.impersonate import ImpersonateTarget
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, Forbidden, InvalidToken, NetworkError, RetryAfter, TelegramError
@@ -55,6 +58,7 @@ from core import (
     error_label,
     extract_url,
     human_size,
+    instagram_pictures,
     is_direct_file,
     is_public_host,
     is_public_http_url,
@@ -66,6 +70,7 @@ from core import (
     offered_heights,
     parse_buttons,
     parse_spotify_track,
+    profile_name,
     progress_text,
     redact,
     resolved_addresses_are_public,
@@ -75,6 +80,7 @@ from core import (
     spotify_kind,
     spotify_search_query,
     subtitle_track,
+    twitter_pictures,
     video_format,
 )
 from messages import LANGUAGES, TEXTS, text
@@ -323,6 +329,64 @@ def fetch_spotify(url: str) -> tuple[str, str] | None:
     return meta
 
 
+# The query Twitter's own site uses for a profile page. Twitter changes the id now and then; if profile
+# links start failing, copy the new one from the UserByScreenName request x.com makes in a browser.
+TWITTER_PROFILE_QUERY = "gFItwaarqCVk6mXBeVywRA/UserByScreenName"
+
+
+def fetch_profile(source: str, name: str) -> list[tuple[str, bytes]]:
+    """(file name, content) of an account's avatar and, on Twitter, its banner."""
+    with yt_dlp.YoutubeDL(base_options()) as ydl:
+        if source == "twitter":
+            variables = {
+                "screenName": name,
+                "withIdentity": True,  # without it the pictures are left out
+                "__relay_internal__pv__xclientsfeaturesappviewercansendmoneyrelayprovider": False,
+                "__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider": False,
+            }
+            # yt-dlp's own Twitter client brings the guest token (or the cookies) along.
+            urls = twitter_pictures(ydl.get_info_extractor("Twitter")._call_api(
+                TWITTER_PROFILE_QUERY, name, query={"variables": json.dumps(variables)}, graphql=True
+            ))
+        else:
+            # The profile page itself wants a login; the story page shows the picture without one.
+            request = Request(f"https://www.instagram.com/stories/{name}/", extensions={"impersonate": ImpersonateTarget()})
+            urls = instagram_pictures(ydl.urlopen(request).read().decode("utf-8", "replace"), name)
+        if not urls:
+            raise yt_dlp.utils.ExtractorError("no profile picture found", expected=True)
+        files = []
+        for kind, url in urls.items():
+            response = ydl.urlopen(url)
+            extension = mimetypes.guess_extension(response.headers.get_content_type()) or ".jpg"
+            files.append((f"{name}_{kind}{extension}", response.read()))
+    return files
+
+
+async def send_profile(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: str | None, source: str, name: str, note) -> None:
+    """Send an account's pictures as documents, because Telegram shrinks photos.
+    Raises when they cannot be fetched."""
+    busy_users.add(user_id)
+    job = Job(user_id, source, "profile")
+    try:
+        started = time.monotonic()
+        files = await asyncio.to_thread(fetch_profile, source, name)
+        job.fetched(sum(len(content) for _, content in files), started)
+        try:
+            for filename, content in files:
+                await context.bot.send_document(chat_id=note.chat_id, document=content, filename=filename)
+        except TelegramError as error:
+            log.warning("sending the pictures of %s profile %s failed: %s", source, name, error)
+            job.done(error)
+            await note.edit_text(text(lang, "failed"))
+            return
+        log.info("delivered %d pictures of %s profile %s to user %s", len(files), source, name, user_id)
+        job.done()
+    finally:
+        busy_users.discard(user_id)
+    with suppress(TelegramError):  # the pictures are already delivered
+        await note.delete()
+
+
 async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not await allowed(update) or not update.message:
         return
@@ -399,6 +463,9 @@ async def handle_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: st
                 return
             spotify_name = f"{meta[1]} — {meta[0]}" if meta[1] else meta[0]
             target = spotify_search_query(meta[0], meta[1])
+        elif name := profile_name(url):
+            await send_profile(context, user_id, lang, source_of(url), name, note)
+            return
         elif await send_direct_file(context, user_id, lang, url, note):
             return
         info = await asyncio.to_thread(probe, target)

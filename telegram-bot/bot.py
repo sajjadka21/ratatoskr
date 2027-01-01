@@ -403,7 +403,9 @@ async def handle_link(context: ContextTypes.DEFAULT_TYPE, user_id: int, lang: st
             return
         info = await asyncio.to_thread(probe, target)
     except Exception as error:  # noqa: BLE001 - any failure reads as "cannot read"
-        log.warning("probe failed for %s: %s", target, error, exc_info=log.isEnabledFor(logging.DEBUG))
+        # An error that is not yt-dlp's or the network's own is a crash, and its message alone does not say where.
+        crashed = not isinstance(error, (yt_dlp.utils.YoutubeDLError, httpx.HTTPError))
+        log.warning("probe failed for %s: %s", target, error, exc_info=crashed or log.isEnabledFor(logging.DEBUG))
         record_event(source_of(url), "probe", error, user_id=user_id)
         await note.edit_text(text(lang, "cannot_read"))
         return

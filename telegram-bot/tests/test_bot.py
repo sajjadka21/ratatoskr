@@ -1040,6 +1040,30 @@ def test_a_paused_bot_refuses_links_and_keeps_offered_choices(tmp_path, monkeypa
     assert query.answers == [bot.text("en", "paused")] and "tok" in context.user_data["pending"]
 
 
+def test_a_crash_while_reading_a_link_logs_a_traceback_and_a_refused_link_does_not(tmp_path, monkeypatch, caplog):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "PROXY_URL", "socks5h://proxy:1080")
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+
+    async def not_a_file(*args):
+        return False
+
+    monkeypatch.setattr(bot, "send_direct_file", not_a_file)
+    for error, traced in ((AttributeError("no items"), True), (bot.yt_dlp.utils.DownloadError("gone"), False)):
+        def broken(target, error=error):
+            raise error
+
+        monkeypatch.setattr(bot, "probe", broken)
+        monkeypatch.setattr(bot, "last_request", {})
+        caplog.clear()
+        message = FakeMessage()
+        message.edit_text = message.reply_text
+        asyncio.run(bot.handle_link(FakeContext(), 7, "en", message, URL))
+        assert message.replies[-1] == bot.text("en", "cannot_read")
+        record = next(r for r in caplog.records if r.getMessage().startswith("probe failed"))
+        assert bool(record.exc_info) is traced
+
+
 def test_tui_commands_change_settings_and_restart_ends_the_run(tmp_path, monkeypatch):
     bot = load_bot(tmp_path, monkeypatch)
     monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))

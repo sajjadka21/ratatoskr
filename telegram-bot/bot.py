@@ -143,6 +143,16 @@ async def allowed(update: Update) -> bool:
     return True
 
 
+async def answer(query, *args, **kwargs) -> None:
+    """Answer a button tap. Telegram refuses a late answer (after an outage, say); the tap itself still counts."""
+    try:
+        await query.answer(*args, **kwargs)
+    except BadRequest as error:
+        if "query is too old" not in str(error).lower():
+            raise
+        log.info("a button tap was answered too late")
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if await allowed(update):
         lang = language(update)
@@ -165,7 +175,7 @@ async def language_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def on_language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """A language button: save it and show the welcome message in that language."""
     query = update.callback_query
-    await query.answer()
+    await answer(query)
     if not await allowed(update):
         return
     value = query.data[2:]
@@ -783,14 +793,14 @@ async def on_file_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     """The button under a link: the same link while it lasts, else a new upload."""
     query = update.callback_query
     if not await allowed(update):
-        await query.answer()
+        await answer(query)
         return
     lang = language(update)
     user_id = update.effective_user.id
     if settings["paused"] or user_id in busy_users:
-        await query.answer(text(lang, "paused" if settings["paused"] else "busy"))
+        await answer(query, text(lang, "paused" if settings["paused"] else "busy"))
         return
-    await query.answer()
+    await answer(query)
     await send_file_link(context, user_id, lang, query.data[2:], query.message)
 
 
@@ -934,23 +944,23 @@ async def send_file(context: ContextTypes.DEFAULT_TYPE, chat_id: int, path: Path
 async def on_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if not await allowed(update):
-        await query.answer()
+        await answer(query)
         return
     lang = language(update)
     user_id = update.effective_user.id
     # Checked before taking the entry, so these buttons still work after the running download.
     if settings["paused"] or user_id in busy_users:
-        await query.answer(text(lang, "paused" if settings["paused"] else "busy"))
+        await answer(query, text(lang, "paused" if settings["paused"] else "busy"))
         return
     decoded = decode_choice(query.data)
     pending = context.user_data.get("pending", {})
     entry = pending.get(decoded[1]) if decoded else None
     if not entry or "identity" not in entry or time.monotonic() - entry["at"] > PENDING_SECONDS:
         log.info("user %s pressed an expired or unknown choice", user_id)
-        await query.answer()
+        await answer(query)
         await query.edit_message_text(text(lang, "expired"))
         return
-    await query.answer()
+    await answer(query)
     # A second tap during the await above finds the entry gone and leaves the status alone.
     if pending.pop(decoded[1], None) is None:
         return
@@ -963,19 +973,19 @@ async def on_joined(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """The "I joined" button under the sponsor prompt: check again, then handle the link."""
     query = update.callback_query
     if not await allowed(update):
-        await query.answer()
+        await answer(query)
         return
     lang = language(update)
     user_id = update.effective_user.id
     entry = context.user_data.get("pending", {}).get(query.data[2:])
     if not entry or "link" not in entry or time.monotonic() - entry["at"] > PENDING_SECONDS:
-        await query.answer()
+        await answer(query)
         await query.edit_message_text(text(lang, "expired"))
         return
     if await missing_sponsors(context, user_id):
-        await query.answer(text(lang, "join_first"))
+        await answer(query, text(lang, "join_first"))
         return
-    await query.answer()
+    await answer(query)
     if context.user_data["pending"].pop(query.data[2:], None) is None:
         return  # a second tap already took it
     await query.message.delete()
@@ -1105,7 +1115,7 @@ async def settings_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 async def on_setting(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    await query.answer()
+    await answer(query)
     if not await allowed(update):
         return
     value = query.data[2:]
@@ -1231,11 +1241,11 @@ def change_setting(who: str, action: str, value: str) -> str:
 async def on_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if update.effective_user.id not in ADMINS:  # callback_data is user input; the panel may be forwarded
-        await query.answer()
+        await answer(query)
         return
     action, _, value = query.data[2:].partition(":")
     notice = change_setting(f"admin {update.effective_user.id}", action, value)
-    await query.answer(notice or None)
+    await answer(query, notice or None)
     body, keyboard = admin_view()
     try:
         await query.edit_message_text(body, parse_mode=ParseMode.HTML, reply_markup=keyboard)
@@ -1474,7 +1484,7 @@ async def on_broadcast_draft(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def on_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if update.effective_user.id not in ADMINS:  # callback_data is user input
-        await query.answer()
+        await answer(query)
         return
     action, _, value = query.data[2:].partition(":")
     draft = context.user_data.get("broadcast")
@@ -1482,40 +1492,40 @@ async def on_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     broadcast_id = int(value) if value.isdigit() else None
     if action == "new":
         context.user_data["broadcast"] = {"step": "message"}
-        await query.answer()
+        await answer(query)
         await query.message.reply_text(BROADCAST_PROMPT, parse_mode=ParseMode.HTML, reply_markup=CANCEL_KEYBOARD)
     elif action == "cancel":
         context.user_data.pop("broadcast", None)
-        await query.answer()
+        await answer(query)
         await query.edit_message_text("Broadcast cancelled.")
     elif action == "buttons" and ready and not draft["forward"]:
         draft["step"] = "buttons"
-        await query.answer()
+        await answer(query)
         await query.message.reply_text(BUTTONS_PROMPT, parse_mode=ParseMode.HTML, reply_markup=CANCEL_KEYBOARD)
     elif action in ("send", "rm") and broadcast_lock.locked():
-        await query.answer("Another broadcast is still running. Try again when it ends.", show_alert=True)
+        await answer(query, "Another broadcast is still running. Try again when it ends.", show_alert=True)
     elif action == "send" and ready:
         del context.user_data["broadcast"]  # before any await, so a double tap sends once
-        await query.answer()
+        await answer(query)
         await query.edit_message_text("📨 Sending…")
         log.info("admin %s started a broadcast", update.effective_user.id)
         context.application.create_task(send_broadcast(context.bot, draft, query.message))
     elif action == "del" and broadcast_id:
-        await query.answer()
+        await answer(query)
         await query.edit_message_reply_markup(InlineKeyboardMarkup([[
             InlineKeyboardButton("⚠️ Yes, delete it", callback_data=f"b:rm:{broadcast_id}"),
             InlineKeyboardButton("Keep", callback_data=f"b:keep:{broadcast_id}"),
         ]]))
     elif action == "keep" and broadcast_id:
-        await query.answer()
+        await answer(query)
         await query.edit_message_reply_markup(delete_keyboard(broadcast_id))
     elif action == "rm" and broadcast_id and USER_STORE.broadcast_messages(broadcast_id):
-        await query.answer()
+        await answer(query)
         await query.edit_message_text("🗑 Deleting…")
         log.info("admin %s is deleting broadcast %s", update.effective_user.id, broadcast_id)
         context.application.create_task(delete_broadcast(context.bot, broadcast_id, query.message))
     else:
-        await query.answer("This is no longer available.")
+        await answer(query, "This is no longer available.")
         try:
             await query.edit_message_reply_markup(None)
         except BadRequest:  # already without buttons
@@ -1574,6 +1584,14 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
             await update.effective_message.reply_text(text(language(update), "error"))
     except Exception:  # noqa: BLE001 - the error handler must never raise
         log.debug("error reply failed", exc_info=True)
+
+
+def on_polling_error(error: TelegramError) -> None:
+    """A dropped connection is retried by the library, so it needs one line, not a traceback."""
+    if isinstance(error, NetworkError) and not isinstance(error, BadRequest):
+        log.warning("cannot reach Telegram, retrying: %s", error)
+    else:
+        log.error("polling for updates failed", exc_info=error)
 
 
 async def set_commands(app: Application) -> None:
@@ -1667,7 +1685,8 @@ async def run(apps: list[Application]) -> bool:
             await set_commands(app)
             # Links sent while the bot was down are handled after a restart.
             await app.updater.start_polling(
-                drop_pending_updates=False, allowed_updates=[Update.MESSAGE, Update.CALLBACK_QUERY]
+                drop_pending_updates=False, allowed_updates=[Update.MESSAGE, Update.CALLBACK_QUERY],
+                error_callback=on_polling_error,
             )
             await app.start()
             log.info("bot @%s is running", app.bot.username)

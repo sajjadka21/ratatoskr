@@ -2,6 +2,8 @@ import asyncio
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from cache import connection  # noqa: E402
@@ -210,6 +212,37 @@ def test_error_handler_replies_in_private_and_never_raises(tmp_path, monkeypatch
     message.reply_text = broken
     asyncio.run(bot.on_error(update, context))  # must not raise
     asyncio.run(bot.on_error(None, context))
+
+
+def test_a_tap_answered_too_late_still_counts(tmp_path, monkeypatch):
+    bot = load_bot(tmp_path, monkeypatch)
+    monkeypatch.setattr(bot, "USER_STORE", bot.UserStore(str(tmp_path / "users.sqlite3")))
+
+    class LateQuery(FakeQuery):
+        error = "Query is too old and response timeout expired or query id is invalid"
+
+        async def answer(self, text=None):
+            raise bot.BadRequest(self.error)
+
+        async def edit_message_text(self, text, reply_markup=None):
+            self.edits.append(text)
+
+    query = LateQuery("l:fa")
+    asyncio.run(bot.on_language(FakeUpdate(query), None))
+    assert query.edits == [bot.text("fa", "start")]
+
+    query.error = "Something else"
+    with pytest.raises(bot.BadRequest):
+        asyncio.run(bot.answer(query))
+
+
+def test_a_dropped_connection_logs_one_line_and_other_polling_errors_a_traceback(tmp_path, monkeypatch, caplog):
+    bot = load_bot(tmp_path, monkeypatch)
+    bot.on_polling_error(bot.NetworkError("Bad Gateway"))
+    bot.on_polling_error(bot.Forbidden("no"))
+    dropped, refused = caplog.records
+    assert dropped.levelname == "WARNING" and not dropped.exc_info
+    assert refused.levelname == "ERROR" and refused.exc_info
 
 
 def test_table_aligns_columns():
